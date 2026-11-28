@@ -63,6 +63,6 @@ class IRRemote {
   volatile uint64_t prev_us_;
   portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
 
-  void isr();
+  void IRAM_ATTR isr();
   static void IRAM_ATTR isrEntryPoint(void* this_ptr);
 };
