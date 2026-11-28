@@ -5,4 +5,4 @@
 - [コーディングルール](../docs/coding-rules.md)
 - [ピン定義](main/board/app_config.h)
 - [共通コンポーネント](components/device_common/README.md)
-- [製品の使い方](../README.md)
+- [デバイスの使い方](../README.md)

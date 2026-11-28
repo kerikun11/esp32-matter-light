@@ -1,7 +1,7 @@
 # 開発手順
 
 ESP-IDF 5.5.5、ESP-Matter 1.5.xを使用する。解決済みバージョンは
-`firmware/dependencies.lock` に記録する。以下は製品ルートから実行する。
+`firmware/dependencies.lock` に記録する。以下はリポジトリのルートから実行する。
 
 ```sh
 source "$IDF_PATH/export.sh"
@@ -26,7 +26,7 @@ python components/device_common/tools/ota/ota.py update --host <hostname>.local
 ```
 
 ビルド済みアプリは `build/project_description.json` から選択する。
-`--file` で明示できる。製品名照合、転送進捗、再起動後のELF SHA-256照合を実行する。
+`--file` で明示できる。デバイス識別名（`project_name`）の照合、転送進捗、再起動後のELF SHA-256照合を実行する。
 詳しくは [OTAツール](../firmware/components/device_common/tools/ota/README.md) を参照。
 
 ## Webプレビュー
