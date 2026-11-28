@@ -14,6 +14,7 @@
 #include <mdns.h>
 
 #include <algorithm>
+#include <climits>
 
 #include "device_common/ota/ota_service.h"
 #include "device_common/system/app_log.h"
@@ -34,12 +35,12 @@ bool SmartLightController::begin() {
 
   ir_remote_.begin(CONFIG_APP_PIN_IR_TRANSMITTER, CONFIG_APP_PIN_IR_RECEIVER);
 
-  last_light_state_ = false;
-  last_switch_state_ = true;
-  last_night_state_ = false;
+  state_.light_state = false;
+  state_.switch_state = true;
+  state_.night_state = false;
   // Must run before Matter starts Wi-Fi.
   if (NetworkHealth::prepareWifi() != ESP_OK) LOGW("[Net] Wi-Fi preparation failed");
-  if (!matter_light_.begin(last_light_state_, last_switch_state_, last_night_state_,
+  if (!matter_light_.begin(state_.light_state, state_.switch_state, state_.night_state,
                            settings_.night_light_feature_enabled)) return false;
 
   network_.begin(settings_.hostname);
@@ -68,37 +69,42 @@ void SmartLightController::handle() {
   syncHostnames();
 
   SmartLightRuntimeState state = buildRuntimeState();
-  const SmartLightRuntimeState previous_state = state;
   WebAction web_action = WebAction::kNone;
   bool web_requested_value = false;
-  if (web_.consumeRequestedLightState(state.light_state)) {
+  LightRequest request{};
+  if (web_.consumeRequestedLightState(web_requested_value)) {
     web_action = WebAction::kLight;
-    web_requested_value = state.light_state;
-  } else if (web_.consumeRequestedSwitchState(state.switch_state)) {
+    request.target = LightRequest::Target::kLight;
+  } else if (web_.consumeRequestedSwitchState(web_requested_value)) {
     web_action = WebAction::kSwitch;
-    web_requested_value = state.switch_state;
-  } else if (web_.consumeRequestedNightState(state.night_state)) {
+    request.target = LightRequest::Target::kSwitch;
+  } else if (web_.consumeRequestedNightState(web_requested_value)) {
     web_action = WebAction::kNight;
-    web_requested_value = state.night_state;
+    request.target = LightRequest::Target::kNight;
   }
-  const SmartLightRuntimeState directly_requested_state = state;
+  if (web_action != WebAction::kNone) {
+    auto directly_requested_state = state;
+    if (web_action == WebAction::kLight) directly_requested_state.light_state = web_requested_value;
+    if (web_action == WebAction::kSwitch) directly_requested_state.switch_state = web_requested_value;
+    if (web_action == WebAction::kNight) directly_requested_state.night_state = web_requested_value;
+    request.action = web_requested_value ? LightRequest::Action::kOn : LightRequest::Action::kOff;
+    applyRequest(request, state);
+    reportWebAction(web_action, web_requested_value, directly_requested_state, state);
+    // Publish/complete this transaction before accepting another source.
+    web_.setObservedStates(state.light_state, state.switch_state, state.night_state,
+                           static_cast<int>(brightness_sensor_.getNormalized() * 100.0f + 0.5f));
+    web_.completeAction();
+  }
   applyMatterEvents(state);
-  SmartLightAutomation::applyButtonPress(btn_.pressed(), state);
+  if (btn_.pressed()) applyRequest({LightRequest::Target::kLight, LightRequest::Action::kToggle}, state);
   applyIrInput(state);
-  SmartLightAutomation::applyDerivedRules(previous_state, state);
-  reportWebAction(web_action, web_requested_value, directly_requested_state,
-                  state);
+  SmartLightAutomation::applyOccupancyRules(state);
   commitOutputs(state);
-  // Must come after commitOutputs_(): it can block for ~150ms sending an IR
-  // signal, and the web UI's toggle buttons render from these values, so
-  // publishing the PRE-commit state here would make the very redirect the
-  // browser follows right after POSTing /action show the OLD button state
-  // until the next handle() iteration (or the next manual reload) catches
-  // up -- this is what the "the button stays off until I reload" bug was.
+  reportMatterStates();
+  // Publish only after physical output and logical state have been committed.
   web_.setObservedStates(
       state.light_state, state.switch_state, state.night_state,
       static_cast<int>(brightness_sensor_.getNormalized() * 100.0f + 0.5f));
-  if (web_action != WebAction::kNone) web_.completeAction();
   updateOccupancyLog(state.occupancy_state);
   updateStatusLed(state);
   handleDecommission();
@@ -115,10 +121,8 @@ void SmartLightController::syncHostnames() {
 }
 
 SmartLightRuntimeState SmartLightController::buildRuntimeState() const {
-  SmartLightRuntimeState state;
-  state.light_state = last_light_state_;
-  state.switch_state = last_switch_state_;
-  state.night_state = last_night_state_;
+  SmartLightRuntimeState state = state_;
+  state.now_ms = esp_timer_get_time() / 1000;
   state.seconds_since_last_motion = motion_sensor_.getSecondsSinceLastMotion();
   state.occupancy_state =
       motion_sensor_.isOccupied(SmartLightAutomation::kOccupancyTimeoutSeconds);
@@ -128,16 +132,60 @@ SmartLightRuntimeState SmartLightController::buildRuntimeState() const {
   return state;
 }
 
-void SmartLightController::commitOutputs(const SmartLightRuntimeState& state) {
-  const bool suppress_night_off_signal =
-      last_night_state_ && !state.night_state && !last_light_state_ &&
-      state.light_state;
-  const bool suppress_light_off_signal =
-      last_light_state_ && !state.light_state && !last_night_state_ &&
-      state.night_state;
-  commitSwitchState(state);
-  commitNightState(state, suppress_night_off_signal);
-  commitLightState(state, suppress_light_off_signal);
+void SmartLightController::commitOutputs(const SmartLightRuntimeState& state,
+                                         const LightRequest* request) {
+  const auto output = SmartLightAutomation::selectOutput(state_, state, request);
+  switch (output) {
+    case LightOutput::kOn:
+      sendIrSignal(settings_.ir_data_light_on, "Light ON");
+      break;
+    case LightOutput::kOff:
+      sendIrSignal(settings_.ir_data_light_off, "Light OFF");
+      break;
+    case LightOutput::kNight:
+      sendIrSignal(settings_.ir_data_night, "Night ON");
+      break;
+    case LightOutput::kNone:
+      break;
+  }
+  if (request || state_.light_state != state.light_state ||
+      state_.switch_state != state.switch_state || state_.night_state != state.night_state) {
+    matter_report_pending_ = true;
+    next_matter_report_ms_ = 0;
+  }
+  state_ = state;
+}
+
+void SmartLightController::applyRequest(const LightRequest& request,
+                                        SmartLightRuntimeState& state) {
+  // Refresh after a preceding IR transmission, which can block for >100 ms.
+  state.now_ms = esp_timer_get_time() / 1000;
+  if (state.seconds_since_last_motion == INT_MAX) {
+    LOGW("[Request] target=%u action=%u bright=%d occupied=%d idle=never",
+         static_cast<unsigned>(request.target),
+         static_cast<unsigned>(request.action), state.is_bright,
+         state.occupancy_state);
+  } else {
+    LOGW("[Request] target=%u action=%u bright=%d occupied=%d idle=%ds",
+         static_cast<unsigned>(request.target),
+         static_cast<unsigned>(request.action), state.is_bright,
+         state.occupancy_state, state.seconds_since_last_motion);
+  }
+  SmartLightAutomation::applyRequest(request, state);
+  commitOutputs(state, &request);
+}
+
+void SmartLightController::reportMatterStates() {
+  const int64_t now_ms = esp_timer_get_time() / 1000;
+  if (!matter_report_pending_ || now_ms < next_matter_report_ms_) return;
+  // Report the FINAL state even if it equals the state before the request.
+  // Reports are retried independently of IR; a report failure must not cause
+  // repeated physical output or mark the failed report as delivered.
+  const bool light_ok = matter_light_.setLightState(state_.light_state);
+  const bool switch_ok = matter_light_.setSwitchState(state_.switch_state);
+  const bool night_ok = matter_light_.setNightState(state_.night_state);
+  matter_report_pending_ = !(light_ok && switch_ok && night_ok);
+  next_matter_report_ms_ = now_ms + 1000;
 }
 
 void SmartLightController::sendIrSignal(const IRRemote::IRData& data,
@@ -153,11 +201,7 @@ void SmartLightController::applyMatterEvents(SmartLightRuntimeState& state) {
   MatterLight::Event event;
   if (!matter_light_.getEvent(event, 0)) return;
 
-  bool force_light_resync = false;
-  SmartLightAutomation::applyMatterEvent(event, state, force_light_resync);
-  if (force_light_resync) {
-    last_light_state_ = !state.light_state;
-  }
+  applyRequest(event, state);
 }
 
 void SmartLightController::applyIrInput(SmartLightRuntimeState& state) {
@@ -167,66 +211,20 @@ void SmartLightController::applyIrInput(SmartLightRuntimeState& state) {
   ir_remote_.clear();
   if (IRRemote::isIrDataEqual(ir_data, settings_.ir_data_light_on)) {
     LOGI("[IR-Rx] Light ON Signal Received");
-    if (!state.light_state) {
-      state.light_state = true;
-      state.switch_state = true;
-    } else {
-      state.switch_state = !state.switch_state;
-    }
-    LOGW("[SwitchState] %d (IR)", state.switch_state);
+    applyRequest(SmartLightAutomation::irRequest(true, state), state);
     led_.blinkOnce(RgbLed::Color::kGreen);
     return;
   }
 
   if (IRRemote::isIrDataEqual(ir_data, settings_.ir_data_light_off)) {
     LOGI("[IR-Rx] Light OFF Signal Received");
-    if (state.light_state) {
-      state.light_state = false;
-      state.switch_state = false;
-    } else {
-      state.switch_state = !state.switch_state;
-    }
-    LOGW("[SwitchState] %d (IR)", state.switch_state);
+    applyRequest(SmartLightAutomation::irRequest(false, state), state);
     led_.blinkOnce(RgbLed::Color::kGreen);
     return;
   }
 
   LOGW("[IR-Rx] Unknown Signal Received");
   IRRemote::print(ir_data);
-}
-
-void SmartLightController::commitSwitchState(
-    const SmartLightRuntimeState& state) {
-  if (last_switch_state_ == state.switch_state) return;
-  last_switch_state_ = state.switch_state;
-  matter_light_.setSwitchState(state.switch_state);
-}
-
-void SmartLightController::commitNightState(const SmartLightRuntimeState& state,
-                                            bool suppress_off_signal) {
-  if (last_night_state_ == state.night_state) return;
-  last_night_state_ = state.night_state;
-  matter_light_.setNightState(state.night_state);
-
-  if (state.night_state) {
-    sendIrSignal(settings_.ir_data_night, "Night ON");
-  } else if (!suppress_off_signal) {
-    sendIrSignal(settings_.ir_data_light_off, "Light OFF (Night OFF)");
-  }
-}
-
-void SmartLightController::commitLightState(const SmartLightRuntimeState& state,
-                                            bool suppress_off_signal) {
-  if (last_light_state_ == state.light_state) return;
-
-  last_light_state_ = state.light_state;
-  matter_light_.setLightState(state.light_state);
-
-  if (state.light_state) {
-    sendIrSignal(settings_.ir_data_light_on, "Light ON");
-  } else if (!suppress_off_signal) {
-    sendIrSignal(settings_.ir_data_light_off, "Light OFF");
-  }
 }
 
 void SmartLightController::updateOccupancyLog(bool occupancy_state) {
@@ -266,8 +264,15 @@ void SmartLightController::reportWebAction(
       return;
   }
 
+  const bool final_value = action == WebAction::kLight    ? final_state.light_state
+                           : action == WebAction::kSwitch ? final_state.switch_state
+                                                          : final_state.night_state;
   std::string message = action_label;
-  message += requested_value ? "をオンにしました。" : "をオフにしました。";
+  if (final_value != requested_value) {
+    message += "の操作は、連動条件により適用されませんでした。";
+  } else {
+    message += final_value ? "をオンにしました。" : "をオフにしました。";
+  }
 
   std::string linked_changes;
   auto append_change = [&linked_changes](const char* label, bool value) {

@@ -54,22 +54,20 @@ class SmartLightController {
   SmartLightCommandHandler command_handler_;
   SmartLightWeb web_;
 
-  bool last_light_state_ = false;
-  bool last_switch_state_ = false;
-  bool last_night_state_ = false;
+  SmartLightRuntimeState state_;
+  bool matter_report_pending_ = false;
+  int64_t next_matter_report_ms_ = 0;
   bool last_occupancy_state_ = false;
   NetworkHealth network_;
   void syncHostnames();
   SmartLightRuntimeState buildRuntimeState() const;
-  void commitOutputs(const SmartLightRuntimeState& state);
+  void commitOutputs(const SmartLightRuntimeState& state,
+                     const LightRequest* request = nullptr);
+  void applyRequest(const LightRequest& request, SmartLightRuntimeState& state);
+  void reportMatterStates();
   void sendIrSignal(const IRRemote::IRData& data, const char* label);
   void applyMatterEvents(SmartLightRuntimeState& state);
   void applyIrInput(SmartLightRuntimeState& state);
-  void commitSwitchState(const SmartLightRuntimeState& state);
-  void commitNightState(const SmartLightRuntimeState& state,
-                        bool suppress_off_signal);
-  void commitLightState(const SmartLightRuntimeState& state,
-                        bool suppress_off_signal);
   void updateOccupancyLog(bool occupancy_state);
   void updateStatusLed(const SmartLightRuntimeState& state);
   void reportWebAction(WebAction action, bool requested_value,

@@ -5,116 +5,89 @@
 
 #include "app/smart_light_automation.h"
 
+#include <algorithm>
+
 #include "device_common/system/app_log.h"
 
-void SmartLightAutomation::applyMatterEvent(const MatterLight::Event& event,
-                                            SmartLightRuntimeState& state,
-                                            bool& force_light_resync) {
-  state.light_state = event.light_state;
-  state.switch_state = event.switch_state;
-  state.night_state = event.night_state;
+LightRequest SmartLightAutomation::irRequest(bool on, const SmartLightRuntimeState& state) {
+  // A remote OFF also extinguishes night mode; it is only a sensor toggle
+  // when the physical lighting mode is already off.
+  const bool changes_output = on ? !state.light_state : (state.light_state || state.night_state);
+  return changes_output
+             ? LightRequest{LightRequest::Target::kLight, on ? LightRequest::Action::kOn : LightRequest::Action::kOff}
+             : LightRequest{LightRequest::Target::kSwitch, LightRequest::Action::kToggle};
+}
 
-  switch (event.type) {
-    case MatterLight::EventType::kLightOn:
-      LOGW("[Event] Light ON");
-      force_light_resync = true;
+void SmartLightAutomation::applyRequest(const LightRequest& request,
+                                        SmartLightRuntimeState& state) {
+  const auto value = [&request](bool current) {
+    return request.action == LightRequest::Action::kToggle
+               ? !current
+               : request.action == LightRequest::Action::kOn;
+  };
+  switch (request.target) {
+    case LightRequest::Target::kLight:
+      state.light_state = value(state.light_state);
+      state.night_state = false;
+      // Apply the documented occupancy interlock even for a repeated command.
+      state.switch_state = state.occupancy_state ? state.light_state
+                                                 : !state.light_state;
+      state.last_manual_on_ms = state.light_state ? state.now_ms : -1;
       break;
-    case MatterLight::EventType::kLightOff:
-      LOGW("[Event] Light OFF");
-      force_light_resync = true;
+    case LightRequest::Target::kNight:
+      state.night_state = value(state.night_state);
+      if (state.night_state) {
+        state.light_state = false;
+        state.switch_state = false;
+        state.last_manual_on_ms = -1;
+      }
       break;
-    case MatterLight::EventType::kSwitchOn:
-      LOGW("[Event] Switch ON");
-      break;
-    case MatterLight::EventType::kSwitchOff:
-      LOGW("[Event] Switch OFF");
-      break;
-    case MatterLight::EventType::kNightOn:
-      LOGW("[Event] Night ON");
-      break;
-    case MatterLight::EventType::kNightOff:
-      LOGW("[Event] Night OFF");
+    case LightRequest::Target::kSwitch:
+      state.switch_state = value(state.switch_state) && !state.night_state;
+      applyOccupancyRules(state);
       break;
   }
-}
-
-void SmartLightAutomation::applyButtonPress(bool pressed,
-                                            SmartLightRuntimeState& state) {
-  if (!pressed) return;
-  state.light_state = !state.light_state;
-  LOGW("[LightState] %d (Button)", state.light_state);
-}
-
-SmartLightStateDelta SmartLightAutomation::computeStateDelta(
-    const SmartLightRuntimeState& previous_state,
-    const SmartLightRuntimeState& state) {
-  SmartLightStateDelta delta;
-  delta.light_state_changed = previous_state.light_state != state.light_state;
-  delta.switch_state_changed = previous_state.switch_state != state.switch_state;
-  delta.night_state_changed = previous_state.night_state != state.night_state;
-  return delta;
-}
-
-void SmartLightAutomation::applyDerivedRules(
-    const SmartLightRuntimeState& previous_state,
-    SmartLightRuntimeState& state) {
-  applyLightNightInterlock(computeStateDelta(previous_state, state), state);
-  applyNightSwitchInterlock(state);
-  if (!state.night_state) {
-    syncSwitchStateFromLight(computeStateDelta(previous_state, state), state);
-  }
-  applyOccupancyRules(state);
-  applyNightSwitchInterlock(state);
-}
-
-void SmartLightAutomation::applyLightNightInterlock(
-    const SmartLightStateDelta& delta, SmartLightRuntimeState& state) {
-  if (delta.light_state_changed && state.night_state) {
-    state.night_state = false;
-    LOGW("[NightState] %d (LightState)", state.night_state);
-  }
-  if (delta.night_state_changed && state.light_state) {
-    state.light_state = false;
-    LOGW("[LightState] %d (NightState)", state.light_state);
-  }
-}
-
-void SmartLightAutomation::applyNightSwitchInterlock(
-    SmartLightRuntimeState& state) {
-  if (!state.night_state || !state.switch_state) return;
-
-  state.switch_state = false;
-  LOGW("[SwitchState] %d (NightState)", state.switch_state);
-}
-
-void SmartLightAutomation::syncSwitchStateFromLight(
-    const SmartLightStateDelta& delta, SmartLightRuntimeState& state) {
-  if (!delta.light_state_changed) return;
-
-  if (state.occupancy_state) {
-    state.switch_state = state.light_state;
-    LOGW("[SwitchState] %d (LightState)", state.switch_state);
-    return;
-  }
-
-  state.switch_state = !state.light_state;
-  LOGW("[SwitchState] %d (LightState and No Motion)", state.switch_state);
 }
 
 void SmartLightAutomation::applyOccupancyRules(SmartLightRuntimeState& state) {
-  if (!state.switch_state) return;
+  if (!state.switch_state || state.night_state) return;
 
   if (!state.light_state && state.occupancy_state &&
       (!state.ambient_light_mode_enabled || !state.is_bright)) {
     state.light_state = true;
-    LOGW("[LightState] %d (Occupancy Sensor)", state.light_state);
+    LOGW("[LightState] 1 (Occupancy Sensor)");
   }
 
-  if (state.light_state &&
-      state.seconds_since_last_motion > state.light_off_timeout_seconds) {
-    state.light_state = false;
-    LOGW("[LightState] %d (Occupancy Sensor)", state.light_state);
+  // Occupancy debounce and the off timeout must not contradict one another.
+  // A manual ON also starts a fresh timeout, independent of old PIR history.
+  int64_t idle_ms = static_cast<int64_t>(state.seconds_since_last_motion) * 1000;
+  if (state.last_manual_on_ms >= 0) {
+    idle_ms = std::min(idle_ms, state.now_ms - state.last_manual_on_ms);
   }
+  if (state.light_state && !state.occupancy_state &&
+      idle_ms >= static_cast<int64_t>(state.light_off_timeout_seconds) * 1000) {
+    state.light_state = false;
+    state.last_manual_on_ms = -1;
+    LOGW("[LightState] 0 (Occupancy Sensor)");
+  }
+}
+
+LightOutput SmartLightAutomation::selectOutput(
+    const SmartLightRuntimeState& previous, const SmartLightRuntimeState& state,
+    const LightRequest* request) {
+  // Light and night share one physical lamp. Choose exactly one final command;
+  // never emit an OFF after switching to the other lighting mode.
+  const bool repeat_light = request && request->target == LightRequest::Target::kLight;
+  const bool repeat_night = request && request->target == LightRequest::Target::kNight;
+  if (state.light_state) {
+    return (!previous.light_state || repeat_light) ? LightOutput::kOn : LightOutput::kNone;
+  }
+  if (state.night_state) {
+    return (!previous.night_state || repeat_night) ? LightOutput::kNight : LightOutput::kNone;
+  }
+  return (previous.light_state || previous.night_state || repeat_light || repeat_night)
+             ? LightOutput::kOff
+             : LightOutput::kNone;
 }
 
 RgbLed::Color SmartLightAutomation::selectStatusColor(

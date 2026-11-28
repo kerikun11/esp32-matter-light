@@ -1,11 +1,12 @@
 idf_component_register(
   SRCS
-    "drivers/ir_remote.cpp"
+    "app_main.cpp"
     "app/smart_light_automation.cpp"
     "app/smart_light_controller.cpp"
-    "app_main.cpp"
     "console/smart_light_commands.cpp"
+    "drivers/ir_remote.cpp"
     "http/smart_light_web.cpp"
+    "matter/matter_light.cpp"
     "settings/smart_light_settings.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES device_common esp_matter driver esp_adc esp_driver_usb_serial_jtag

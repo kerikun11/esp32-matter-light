@@ -4,8 +4,10 @@
  */
 #pragma once
 
+#include <cstdint>
+
+#include "app/light_request.h"
 #include "device_common/drivers/rgb_led.h"
-#include "matter/matter_light.h"
 
 struct SmartLightRuntimeState {
   bool light_state = false;
@@ -16,35 +18,28 @@ struct SmartLightRuntimeState {
   int seconds_since_last_motion = 0;
   int light_off_timeout_seconds = 0;
   bool ambient_light_mode_enabled = true;
+  int64_t now_ms = 0;
+  int64_t last_manual_on_ms = -1;
 };
 
-struct SmartLightStateDelta {
-  bool light_state_changed = false;
-  bool switch_state_changed = false;
-  bool night_state_changed = false;
+enum class LightOutput {
+  kNone,
+  kOn,
+  kOff,
+  kNight
 };
 
 class SmartLightAutomation {
  public:
   static constexpr int kOccupancyTimeoutSeconds = 3;
 
-  static void applyMatterEvent(const MatterLight::Event& event,
-                               SmartLightRuntimeState& state,
-                               bool& force_light_resync);
-  static void applyButtonPress(bool pressed, SmartLightRuntimeState& state);
-  static SmartLightStateDelta computeStateDelta(
-      const SmartLightRuntimeState& previous_state,
-      const SmartLightRuntimeState& state);
-  static void applyDerivedRules(const SmartLightRuntimeState& previous_state,
-                                SmartLightRuntimeState& state);
+  static LightRequest irRequest(bool on, const SmartLightRuntimeState& state);
+  static void applyRequest(const LightRequest& request,
+                           SmartLightRuntimeState& state);
   static void applyOccupancyRules(SmartLightRuntimeState& state);
+  static LightOutput selectOutput(const SmartLightRuntimeState& previous,
+                                  const SmartLightRuntimeState& state,
+                                  const LightRequest* request = nullptr);
   static RgbLed::Color selectStatusColor(const SmartLightRuntimeState& state,
                                          bool commissioned, bool connected);
-
- private:
-  static void applyLightNightInterlock(const SmartLightStateDelta& delta,
-                                       SmartLightRuntimeState& state);
-  static void applyNightSwitchInterlock(SmartLightRuntimeState& state);
-  static void syncSwitchStateFromLight(const SmartLightStateDelta& delta,
-                                       SmartLightRuntimeState& state);
 };
