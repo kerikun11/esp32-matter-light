@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Inspect and update an ESP-IDF device through /version and /update."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 import http.client
 import json
@@ -60,6 +61,7 @@ class Device:
         if url.scheme not in ('http', 'https') or not url.hostname or url.path not in ('', '/') or url.query or url.fragment or url.username or url.password:
             raise OtaError('Specify a hostname or an HTTP(S) origin without a path or credentials.')
         self.host, self.port, self.scheme, self.timeout = url.hostname, url.port, url.scheme, timeout
+        self.name = host
 
     def connection(self, timeout=None):
         cls = http.client.HTTPSConnection if self.scheme == 'https' else http.client.HTTPConnection
@@ -80,7 +82,7 @@ class Device:
         finally:
             conn.close()
 
-    def upload(self, image):
+    def upload(self, image, label=None):
         conn = self.connection()
         try:
             conn.putrequest('POST', '/update')
@@ -90,13 +92,15 @@ class Device:
             for offset in range(0, len(image.data), 65536):
                 chunk = image.data[offset:offset + 65536]
                 conn.send(chunk)
-                print(f'\rUploading: {(offset + len(chunk)) * 100 // len(image.data):3d}%', end='', file=sys.stderr, flush=True)
-            print(file=sys.stderr)
+                if label is None:
+                    print(f'\rUploading: {(offset + len(chunk)) * 100 // len(image.data):3d}%', end='', file=sys.stderr, flush=True)
+            if label is None:
+                print(file=sys.stderr)
             response = conn.getresponse()
             message = response.read(65536).decode(errors='replace').strip()
             if response.status != 200:
                 raise OtaError(f'POST /update: HTTP {response.status}: {message}')
-            print(message)
+            print(f'[{label}] {message}' if label else message)
         finally:
             conn.close()
 
@@ -120,23 +124,63 @@ def verify(device, image, wait_seconds, interval=1):
     raise VerificationError(f'Upload accepted, but boot verification timed out: {last_result}')
 
 
-def update(device, image, wait_seconds=60):
+def preflight(device, image):
     before = device.info()
-    print(f'Device: {before["project_name"]} {before.get("version", "unknown")}')
-    print(f'Image:  {image.project_name} {image.version} ({image.elf_sha256[:16]})')
     if before['project_name'] != image.project_name:
         raise OtaError('Project mismatch; no firmware was sent.')
     chip_ids = {'esp32': 0, 'esp32s2': 2, 'esp32c3': 5, 'esp32s3': 9, 'esp32c6': 13}
     target = before.get('target')
     if target in chip_ids and chip_ids[target] != image.chip_id:
         raise OtaError('Chip target mismatch; no firmware was sent.')
+    return before
+
+
+def update(device, image, wait_seconds=60, before=None, label=None):
+    before = before or preflight(device, image)
+    prefix = f'[{label}] ' if label else ''
+    print(f'{prefix}Device: {before["project_name"]} {before.get("version", "unknown")}')
+    print(f'{prefix}Image:  {image.project_name} {image.version} ({image.elf_sha256[:16]})')
     if before.get('elf_sha256') == image.elf_sha256 and before.get('ota_state') != 'pending_verify':
-        print('The requested image is already running.')
+        print(f'{prefix}The requested image is already running.')
         return before
-    device.upload(image)
+    if label:
+        print(f'{prefix}Uploading firmware...')
+    device.upload(image, label)
     info = verify(device, image, wait_seconds)
-    print(f'Boot verified: {info["project_name"]} {info.get("version", "")} ({image.elf_sha256[:16]})')
+    print(f'{prefix}Boot verified: {info["project_name"]} {info.get("version", "")} ({image.elf_sha256[:16]})')
     return info
+
+
+def parallel(devices, operation, jobs):
+    results = [None] * len(devices)
+    with ThreadPoolExecutor(max_workers=min(jobs, len(devices))) as executor:
+        futures = {executor.submit(operation, device): index for index, device in enumerate(devices)}
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                results[index] = (future.result(), None)
+            except Exception as error:  # Report every device instead of stopping at the first failure.
+                results[index] = (None, error)
+    return results
+
+
+def update_many(devices, image, wait_seconds=60, jobs=4):
+    checks = parallel(devices, lambda device: preflight(device, image), jobs)
+    if any(error for _, error in checks):
+        return [('aborted' if error is None else 'failed', info, error)
+                for info, error in checks]
+
+    def run(item):
+        device, before = item
+        already_current = (before.get('elf_sha256') == image.elf_sha256 and
+                           before.get('ota_state') != 'pending_verify')
+        info = update(device, image, wait_seconds, before, device.name)
+        return ('current' if already_current else 'updated', info)
+
+    updates = parallel(list(zip(devices, (info for info, _ in checks))), run, jobs)
+    return [(result[0] if error is None else 'failed',
+             result[1] if error is None else None, error)
+            for result, error in updates]
 
 
 def positive(value):
@@ -146,25 +190,66 @@ def positive(value):
     return result
 
 
+def positive_integer(value):
+    result = int(value)
+    if result <= 0:
+        raise argparse.ArgumentTypeError('must be a positive integer')
+    return result
+
+
+def print_summary(devices, results):
+    print('\nSummary:')
+    for device, (status, info, error) in zip(devices, results):
+        if error:
+            detail = str(error)
+        elif status == 'aborted':
+            detail = 'Not sent because another device failed preflight.'
+        else:
+            detail = f'{info.get("version", "unknown")} ({info.get("elf_sha256", "")[:16]})'
+        print(f'  {status.upper():7s} {device.name}: {detail}')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest='command', required=True)
     for name in ('info', 'update'):
         sub = subparsers.add_parser(name)
-        sub.add_argument('--host', required=True)
+        sub.add_argument('--host', required=True, nargs='+', metavar='HOST')
         sub.add_argument('--timeout', type=positive, default=20, help='HTTP timeout in seconds')
+        sub.add_argument('--jobs', type=positive_integer, default=4, help='Maximum parallel devices (default: 4)')
         if name == 'update':
             sub.add_argument('--file', type=Path)
             sub.add_argument('--build-dir', type=Path, default=Path('build'))
             sub.add_argument('--wait', type=positive, default=60, help='Boot verification timeout in seconds')
     args = parser.parse_args(argv)
     try:
-        device = Device(args.host, args.timeout)
+        devices = [Device(host, args.timeout) for host in args.host]
+        if len({(device.scheme, device.host, device.port) for device in devices}) != len(devices):
+            raise OtaError('Duplicate hosts are not allowed.')
         if args.command == 'info':
-            print(json.dumps(device.info(), ensure_ascii=False, indent=2))
+            if len(devices) == 1:
+                print(json.dumps(devices[0].info(), ensure_ascii=False, indent=2))
+            else:
+                results = parallel(devices, lambda device: device.info(), args.jobs)
+                for device, (info, error) in zip(devices, results):
+                    if error:
+                        print(f'OTA: {device.name}: {error}', file=sys.stderr)
+                    else:
+                        print(f'{device.name}:')
+                        print(json.dumps(info, ensure_ascii=False, indent=2))
+                return 2 if any(error for _, error in results) else 0
         else:
             image = Image.read(args.file or find_image(args.build_dir))
-            update(device, image, args.wait)
+            if len(devices) == 1:
+                update(devices[0], image, args.wait)
+            else:
+                results = update_many(devices, image, args.wait, args.jobs)
+                print_summary(devices, results)
+                errors = [error for _, _, error in results if error]
+                if any(isinstance(error, VerificationError) for error in errors):
+                    return 3
+                if errors or any(status == 'aborted' for status, _, _ in results):
+                    return 2
         return 0
     except VerificationError as error:
         print(f'OTA: {error}', file=sys.stderr)

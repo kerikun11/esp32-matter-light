@@ -40,6 +40,7 @@ class OtaTests(unittest.TestCase):
         self.uploads = []
         self.reject = False
         self.reboot = True
+        self.post_barrier = None
         parent = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -54,6 +55,8 @@ class OtaTests(unittest.TestCase):
             def do_POST(self):
                 data = self.rfile.read(int(self.headers['Content-Length']))
                 parent.uploads.append(data)
+                if parent.post_barrier:
+                    parent.post_barrier.wait(timeout=2)
                 self.send_response(400 if parent.reject else 200)
                 self.end_headers()
                 self.wfile.write(b'rejected' if parent.reject else b'OK, rebooting')
@@ -74,6 +77,42 @@ class OtaTests(unittest.TestCase):
     def update(self, wait=2):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return ota.update(self.device, self.image, wait)
+
+    def additional_device(self, info, barrier=None):
+        state = info.copy()
+        uploads = []
+        image = self.image
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(state).encode())
+
+            def do_POST(self):
+                uploads.append(self.rfile.read(int(self.headers['Content-Length'])))
+                if barrier:
+                    barrier.wait(timeout=2)
+                state.update(version='v2', elf_sha256=image.elf_sha256)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'OK, rebooting')
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def close():
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+        self.addCleanup(close)
+        device = ota.Device(f'127.0.0.1:{server.server_port}', timeout=1)
+        return device, state, uploads
 
     def test_upload_and_verify_actual_http(self):
         info = self.update()
@@ -119,6 +158,31 @@ class OtaTests(unittest.TestCase):
         del self.info['target']
         self.update()
         self.assertEqual(len(self.uploads), 1)
+
+    def test_multiple_devices_update_in_parallel(self):
+        barrier = threading.Barrier(2)
+        self.post_barrier = barrier
+        other, _, other_uploads = self.additional_device(self.info, barrier)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            results = ota.update_many([self.device, other], self.image, wait_seconds=2, jobs=2)
+        self.assertEqual([status for status, _, _ in results], ['updated', 'updated'])
+        self.assertEqual(self.uploads, [self.image.data])
+        self.assertEqual(other_uploads, [self.image.data])
+
+    def test_batch_preflight_failure_aborts_all_uploads(self):
+        other_info = self.info.copy()
+        other_info['project_name'] = 'other-device'
+        other, _, other_uploads = self.additional_device(other_info)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            results = ota.update_many([self.device, other], self.image, jobs=2)
+        self.assertEqual([status for status, _, _ in results], ['aborted', 'failed'])
+        self.assertEqual(self.uploads, [])
+        self.assertEqual(other_uploads, [])
+
+    def test_duplicate_batch_hosts_are_rejected(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            result = ota.main(['info', '--host', 'device.local', 'device.local'])
+        self.assertEqual(result, 2)
 
     def test_rejects_non_application_images(self):
         for data in (b'', b'\xff' * 512, bytes((0xE9, 1)) + bytes(510)):
