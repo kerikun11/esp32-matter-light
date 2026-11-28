@@ -1,3 +1,6 @@
 [submodule "pcb/lib/seeed_studio"]
 	path = pcb/lib/seeed_studio
 	url = https://github.com/Seeed-Studio/OPL_Kicad_Library.git
+[submodule "firmware/components/device_common"]
+	path = firmware/components/device_common
+	url = https://github.com/kerikun11/esp32-matter-device-common.git
