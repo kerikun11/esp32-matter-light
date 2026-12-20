@@ -43,7 +43,7 @@ def parse_args():
 
 @dataclass
 class PreviewState:
-    device_name: str = "スマートライト"
+    device_name: str = "KERI's Light Hub"
     hostname: str = "smart-light"
     timeout: int = 60
     ambient_threshold: int = 30

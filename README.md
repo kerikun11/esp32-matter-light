@@ -1,4 +1,4 @@
-# ESP32 Matter Smart Light Controller - KERI's Lab
+# KERI's Light Hub
 
 ESP32で作るMatterスマートホーム対応の人感センサ付き照明コントローラ。
 

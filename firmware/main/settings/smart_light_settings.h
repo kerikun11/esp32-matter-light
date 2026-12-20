@@ -22,7 +22,7 @@ struct SmartLightSettings {
   static constexpr const char* kPrefIrNight = "ir_night";
   static constexpr const char* kPrefNightFeature = "night_feat";
 
-  static constexpr const char* kDeviceNameDefault = "スマートライト";
+  static constexpr const char* kDeviceNameDefault = "KERI's Light Hub";
   static constexpr const char* kHostnameDefault = "esp32-matter-light";
   static constexpr int kLightOffTimeoutSecondsDefault = 5 * 60;
   static constexpr int kAmbientLightThresholdPercentDefault = 50;
