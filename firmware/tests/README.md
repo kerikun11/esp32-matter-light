@@ -20,3 +20,8 @@ python -m unittest discover -s firmware/tests -v
 python3 firmware/tests/verify_device.py --host xiao.local
 python3 firmware/tests/verify_device.py --host 192.168.0.60 -v
 ```
+
+## 動作履歴
+
+`test_history*.py` は履歴バッファ・HTTP API・操作別表示と日時換算を検証する。
+上記の一括実行に含まれ、g++とNode.jsが必要。

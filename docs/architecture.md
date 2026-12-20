@@ -52,3 +52,13 @@ git add firmware/components/device_common
 ```
 
 デバイス固有コードから共通コードへの依存のみを許可する。共通コードからアプリケーションの `main/` や設定ファイルを参照しない。
+
+## 照明の動作履歴
+
+`main/app/light_history.*` は512件（20KiB）のRAM履歴を保持し、再起動で消去する。
+操作IDで受付・状態変更・IR送信を関連付け、送信から5秒後に照度%を記録する。
+後続のIR送信は前の観測を中止する。照度は照明器具の動作を保証するものではない。
+`GET /history` は `after`・`through`・`limit`（最大32）・`boot_id` でページ取得する。
+履歴mutexはコピー時だけ保持し、HTTP送信中は保持しない。欠落と起動IDの変更を検出する。
+`web/history.js` は手動取得・操作別表示・JSON保存を担当する。
+日時はブラウザで推定し、保存JSONの `time_sync.boot_epoch_ms + events[].ms` で復元できる。

@@ -208,6 +208,17 @@ class PreviewHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/": self.send_html()
         elif path == "/state": self.send_state()
+        elif path == "/history":
+            # Preview has no device history; exercise the same empty response.
+            content = json.dumps({"boot_id": 1, "uptime_ms": 3660000, "oldest": 1, "latest": 0,
+                                  "overwritten": 0, "next": 0, "gap": False,
+                                  "events": []}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
         elif path == "/device-info":
             with STATE_LOCK:
                 fabrics = [dict(fabric) for fabric in STATE.fabrics]

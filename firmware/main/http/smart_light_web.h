@@ -32,6 +32,7 @@ class SmartLightWeb {
 
   void begin();
   void completeAction();
+  uint32_t requestedOperationId() const { return operation_id_; }
   httpd_handle_t rawHandle() const { return server_; }
 
   void setObservedStates(bool light_state, bool switch_state, bool night_state,
@@ -70,6 +71,7 @@ class SmartLightWeb {
   RgbLed& led_;
   httpd_handle_t server_ = nullptr;
 
+  uint32_t operation_id_ = 0;
   bool action_in_progress_ = false;
   bool hostname_updated_ = false;
   bool observed_light_state_ = false;

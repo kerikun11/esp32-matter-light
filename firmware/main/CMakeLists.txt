@@ -1,6 +1,8 @@
 idf_component_register(
   SRCS
     "app_main.cpp"
+    "app/light_history.cpp"
+    "http/light_history_http.cpp"
     "app/smart_light_automation.cpp"
     "app/smart_light_controller.cpp"
     "console/smart_light_commands.cpp"

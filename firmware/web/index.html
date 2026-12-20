@@ -126,6 +126,20 @@
             </form>
           </section>
 
+          <section class="section" aria-labelledby="history-title">
+            <h2 id="history-title" class="section-title">動作履歴</h2>
+            <div>
+              <p class="section-description">操作や状態の変化を確認できます。最新512件の記録を保持し、再起動すると消去します。</p>
+              <p class="section-description">照明のON/OFFとIR送信は、デバイス側の動作記録です。照明器具が実際に反応したかどうかは確認していません。</p>
+            </div>
+            <div class="row">
+              <button type="button" data-history-action id="history-load">履歴を更新</button>
+              <button type="button" data-history-action id="history-download">JSONで保存</button>
+            </div>
+            <p id="history-status" class="section-description" role="status">「履歴を更新」を押すと、最新の履歴を表示します。</p>
+            <div class="history-scroll"><table class="info-table history-table"><tbody id="history-events"></tbody></table></div>
+          </section>
+
           <section class="section" aria-labelledby="info-title">
             <h2 id="info-title" class="section-title">デバイス情報</h2>
             <p id="info-status" class="section-description" role="status">設定を開くと最新情報を取得します。</p>
@@ -167,5 +181,6 @@
   <footer>©2026 KERI's Lab</footer>
 <script src="@common/ui.js"></script>
 <script src="app.js"></script>
+<script src="history.js"></script>
 </body>
 </html>

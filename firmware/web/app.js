@@ -7,7 +7,7 @@
   let commissioningOpen = false;
   let fabricSignature = null;
   const get = (id) => document.getElementById(id);
-  const buttons = () => document.querySelectorAll('button');
+  const buttons = () => document.querySelectorAll('button:not([data-history-action])');
   const labels = new Map(Array.from(buttons(), (button) => [button, button.textContent]));
   const notice = (message, error = false) => {
     const status = get('status');
@@ -216,7 +216,7 @@
   window.addEventListener('pageshow', (event) => {
     if (event.persisted && get('settings-pane').open) loadDeviceInfo();
   });
-  // A browser back/forward-cache restore must also fetch fresh device state.
+  /* A browser restore must also fetch fresh device state. */
   window.addEventListener('pageshow', (event) => { if (event.persisted) load(); });
   load();
 })();

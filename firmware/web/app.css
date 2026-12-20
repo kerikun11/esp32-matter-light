@@ -30,3 +30,20 @@
 
     .status{margin-top:14px;padding:14px 18px;border:1px solid;border-radius:12px;font-weight:650}.status.success{border-color:#86efac;background:#f0fdf4;color:var(--good)}.status.error{border-color:#fca5a5;background:#fef2f2;color:var(--bad)}
     @media(max-width:760px){main{padding:14px 10px 28px}.hero{padding:18px}.hero h1{font-size:25px}.topbar{grid-template-columns:1fr}.control-grid{grid-template-columns:1fr;gap:12px}.control-item{grid-template-columns:minmax(0,1fr) 110px;grid-template-rows:auto;align-items:center;gap:12px}.control-item .label{margin-bottom:0}.ambient-row{grid-template-columns:1fr 110px}.ambient-row .toggle-form{grid-column:2}.ambient-row .value{grid-column:1;grid-row:1;justify-self:start}.settings-grid{grid-template-columns:1fr}.row{align-items:stretch}.save-row{flex-direction:column}.save-row button{width:100%}.fold summary{padding:16px}.fold .body{padding:0 16px 16px}.group{display:grid;grid-template-columns:1fr}}
+
+/* History disclosures override the enclosing settings panel's summary style. */
+.history-scroll{overflow:auto;max-height:32rem}
+.history-table th{width:28%;font-size:12px;font-variant-numeric:tabular-nums}
+.history-table td{white-space:normal;line-height:1.7}
+.history-title{display:block;margin-bottom:6px;font-size:14px}
+.history-summary-line+.history-summary-line{margin-top:4px}
+.history-details{margin-top:10px}
+.fold .history-details>summary{display:flex;justify-content:flex-start;gap:8px;width:fit-content;min-height:36px;padding:6px 8px;border-radius:6px;font-size:13px;font-weight:600;line-height:1.5;color:var(--muted);list-style:none;cursor:pointer}
+.history-details>summary::before{content:"";flex:0 0 6px;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.history-details[open]>summary::before{transform:rotate(45deg)}
+.history-details>summary:hover{background:#eff6ff;color:var(--accent)}
+.history-detail-body{margin:6px 0 0 11px;padding:2px 0 2px 14px;border-left:2px solid var(--line);color:var(--muted);font-size:12px}
+.history-operation-id{margin-bottom:6px;font-weight:600}
+.history-detail-event{padding:6px 0}
+.history-detail-event+.history-detail-event{border-top:1px solid var(--line)}
+@media(max-width:520px){.history-table,.history-table tbody,.history-table tr,.history-table th,.history-table td{display:block;width:100%}.history-table tr+tr{margin-top:12px}.history-table th{border-radius:8px 8px 0 0;border-bottom:0;padding:8px 12px}.history-table td{border-radius:0 0 8px 8px}}

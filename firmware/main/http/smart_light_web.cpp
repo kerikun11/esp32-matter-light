@@ -13,9 +13,11 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "app/light_history.h"
 #include "device_common/http/device_http.h"
 #include "device_common/http/web_asset_http.h"
 #include "device_common/http/web_utils.h"
+#include "http/light_history_http.h"
 #include "matter/matter_light.h"
 #include "web_assets.h"
 
@@ -67,6 +69,7 @@ void SmartLightWeb::begin() {
   httpd_register_uri_handler(server_, &record_uri);
   httpd_register_uri_handler(server_, &action_uri);
 
+  registerLightHistory(server_);
   LOGI("[Web] HTTP server started on port 80");
 }
 
@@ -224,10 +227,17 @@ esp_err_t SmartLightWeb::handleAction(httpd_req_t* req) {
   if (target == "light" || target == "switch" || target == "night") {
     {
       Lock lock(mutex_);
+      const auto operation_id = LightHistory::instance().nextOperation();
+      const auto history_target = target == "light" ? 0 : target == "switch" ? 1
+                                                                             : 2;
+      LightHistory::instance().append({esp_timer_get_time() / 1000, 0, operation_id, 0,
+                                       action_in_progress_ ? HistoryKind::kRejected : HistoryKind::kAccepted,
+                                       RequestSource::kWeb, static_cast<uint8_t>(history_target), static_cast<uint8_t>(enabled)});
       if (action_in_progress_) {
         httpd_resp_set_status(req, "503 Service Unavailable");
         return httpd_resp_sendstr(req, "Previous action is still running");
       }
+      operation_id_ = operation_id;
       action_in_progress_ = true;
       if (target == "light") {
         requested_light_state_.request(enabled);

@@ -4,6 +4,16 @@
  */
 
 #pragma once
+#include <cstdint>
+
+enum class RequestSource : uint8_t {
+  kSystem,
+  kMatter,
+  kWeb,
+  kButton,
+  kIr,
+  kOccupancy
+};
 
 // An intent, never a snapshot of unrelated endpoint attributes. Toggle is
 // resolved by the app task against the result of the preceding request.
@@ -20,4 +30,6 @@ struct LightRequest {
   };
   Target target;
   Action action;
+  uint32_t operation_id = 0;
+  RequestSource source = RequestSource::kSystem;
 };

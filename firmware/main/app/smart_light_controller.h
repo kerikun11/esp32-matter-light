@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <string>
 
+#include "app/light_history.h"
 #include "app/smart_light_automation.h"
 #include "board/app_config.h"
 #include "console/command_parser.h"
@@ -55,6 +56,14 @@ class SmartLightController {
   SmartLightWeb web_;
 
   SmartLightRuntimeState state_;
+  LightRequest active_request_{};
+  LightRequest report_request_{};
+  PendingObservation observation_;
+  HistorySnapshot last_settings_{};
+  HistorySnapshot snapshot(const SmartLightRuntimeState& state) const;
+  void record(HistoryKind kind, const SmartLightRuntimeState& state, uint32_t detail = 0,
+              const LightRequest* request = nullptr);
+  void observe();
   bool matter_report_pending_ = false;
   int64_t next_matter_report_ms_ = 0;
   bool last_occupancy_state_ = false;
@@ -65,7 +74,8 @@ class SmartLightController {
                      const LightRequest* request = nullptr);
   void applyRequest(const LightRequest& request, SmartLightRuntimeState& state);
   void reportMatterStates();
-  void sendIrSignal(const IRRemote::IRData& data, const char* label);
+  void sendIrSignal(const IRRemote::IRData& data, const char* label,
+                    const SmartLightRuntimeState& state);
   void applyMatterEvents(SmartLightRuntimeState& state);
   void applyIrInput(SmartLightRuntimeState& state);
   void updateOccupancyLog(bool occupancy_state);

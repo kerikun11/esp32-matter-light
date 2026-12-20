@@ -14,11 +14,14 @@
 #include <esp_matter_cluster.h>
 #include <esp_matter_endpoint.h>
 #include <esp_matter_feature.h>
+#include <esp_timer.h>
 #include <inttypes.h>
 #include <platform/PlatformManager.h>
 
 #include <algorithm>
 #include <cstring>
+
+#include "app/light_history.h"
 
 MatterLight::MatterLight()
     : CommandHandlerInterface(chip::NullOptional,
@@ -201,8 +204,17 @@ bool MatterLight::setOnOffAttr(esp_matter::endpoint_t* endpoint, bool on) {
   return error == ESP_OK || error == ESP_ERR_NOT_FINISHED;
 }
 
-bool MatterLight::enqueue(const Event& event) {
+bool MatterLight::enqueue(const Event& input) {
+  auto event = input;
+  event.source = RequestSource::kMatter;
+  event.operation_id = LightHistory::instance().nextOperation();
+  auto log = [&](HistoryKind kind) {
+    LightHistory::instance().append({esp_timer_get_time() / 1000, 0, event.operation_id, 0,
+                                     kind, event.source, static_cast<uint8_t>(event.target), static_cast<uint8_t>(event.action)});
+  };
+  log(HistoryKind::kAccepted);
   if (!queue_ || xQueueSend(queue_, &event, 0) != pdTRUE) {
+    log(HistoryKind::kRejected);
     ESP_LOGE(kTag, "request queue full; request rejected");
     return false;
   }
