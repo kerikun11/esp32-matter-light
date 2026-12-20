@@ -18,7 +18,7 @@ class HistoryTests(unittest.TestCase):
 using Mutex = std::recursive_mutex;
 using Lock = std::lock_guard<Mutex>;
 ''')
-            (root / 'device_common/system/app_log.h').write_text('#define LOGW(...) ((void)0)\n')
+            (root / 'device_common/system/app_log.h').write_text('#define LOGI(...) ((void)0)\n')
             (root / 'device_common/drivers/rgb_led.h').write_text('''#pragma once
 struct RgbLed { enum class Color { kMagenta,kRed,kOff,kCyan,kYellow,kBlue,kWhite }; };
 ''')

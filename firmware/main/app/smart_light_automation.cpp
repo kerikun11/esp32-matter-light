@@ -55,7 +55,7 @@ void SmartLightAutomation::applyOccupancyRules(SmartLightRuntimeState& state) {
   if (!state.light_state && state.occupancy_state &&
       (!state.ambient_light_mode_enabled || !state.is_bright)) {
     state.light_state = true;
-    LOGW("[LightState] 1 (Occupancy Sensor)");
+    LOGI("[LightState] 1 (Occupancy Sensor)");
   }
 
   // Occupancy debounce and the off timeout must not contradict one another.
@@ -68,7 +68,7 @@ void SmartLightAutomation::applyOccupancyRules(SmartLightRuntimeState& state) {
       idle_ms >= static_cast<int64_t>(state.light_off_timeout_seconds) * 1000) {
     state.light_state = false;
     state.last_manual_on_ms = -1;
-    LOGW("[LightState] 0 (Occupancy Sensor)");
+    LOGI("[LightState] 0 (Occupancy Sensor)");
   }
 }
 

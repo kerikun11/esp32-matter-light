@@ -192,12 +192,12 @@ void SmartLightController::applyRequest(const LightRequest& request,
   // Refresh after a preceding IR transmission, which can block for >100 ms.
   state.now_ms = esp_timer_get_time() / 1000;
   if (state.seconds_since_last_motion == INT_MAX) {
-    LOGW("[Request] target=%u action=%u bright=%d occupied=%d idle=never",
+    LOGI("[Request] target=%u action=%u bright=%d occupied=%d idle=never",
          static_cast<unsigned>(request.target),
          static_cast<unsigned>(request.action), state.is_bright,
          state.occupancy_state);
   } else {
-    LOGW("[Request] target=%u action=%u bright=%d occupied=%d idle=%ds",
+    LOGI("[Request] target=%u action=%u bright=%d occupied=%d idle=%ds",
          static_cast<unsigned>(request.target),
          static_cast<unsigned>(request.action), state.is_bright,
          state.occupancy_state, state.seconds_since_last_motion);
@@ -223,7 +223,7 @@ void SmartLightController::reportMatterStates() {
 
 void SmartLightController::sendIrSignal(const IRRemote::IRData& data,
                                         const char* label, const SmartLightRuntimeState& state) {
-  LOGW("[IR-Tx] %s (size: %zu)", label, data.size());
+  LOGI("[IR-Tx] %s (size: %zu)", label, data.size());
   led_.blinkOnce(RgbLed::Color::kGreen);
   if (data.empty()) {
     record(HistoryKind::kIrMissing, state);
@@ -236,7 +236,7 @@ void SmartLightController::sendIrSignal(const IRRemote::IRData& data,
   ir_remote_.send(data);
   observation_ = {active_request_, esp_timer_get_time() / 1000, true};
   record(HistoryKind::kIrSent, state, data.size());
-  LOGW("[IR-Tx] %s sent", label);
+  LOGI("[IR-Tx] %s sent", label);
   vTaskDelay(pdMS_TO_TICKS(100));
 }
 
