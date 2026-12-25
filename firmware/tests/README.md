@@ -28,3 +28,7 @@ python3 firmware/tests/verify_device.py --host 192.168.0.60 -v
 
 `test_ir_waveform.py` はRMT用の波形変換を検証する。長い区間の分割・奇数長・ゼロ長を含め、
 レベルと合計時間が保存されることを確認する。実際の照明応答は実機の照度変化で別途確認する。
+
+`test_ir_lifecycle.py` は実コードの受信・RMT送信・学習・NVS読み書きを疑似ハードウェアで検証する。
+不完全な受信、再送、長時間稼働、自己受信抑止、送信エラー、学習の重複要求・タイムアウト・取消、
+保存失敗・不正なNVSデータを含む。AddressSanitizer/UndefinedBehaviorSanitizerを使用する。

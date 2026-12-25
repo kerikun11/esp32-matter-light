@@ -8,7 +8,9 @@
 
 #include "device_common/storage/nvs_store.h"
 #include "device_common/system/app_log.h"
-#include "drivers/ir_remote.h"
+#include "drivers/ir_signal.h"
+
+enum class IrSlot { kOn, kOff, kNight };
 
 struct SmartLightSettings {
   static constexpr const char* kPrefNamespace = "matter";
@@ -33,9 +35,9 @@ struct SmartLightSettings {
   bool ambient_light_mode_enabled = true;
   int ambient_light_threshold_percent = kAmbientLightThresholdPercentDefault;
   bool night_light_feature_enabled = true;
-  IRRemote::IRData ir_data_light_on;
-  IRRemote::IRData ir_data_light_off;
-  IRRemote::IRData ir_data_night;
+  IrData ir_data_light_on;
+  IrData ir_data_light_off;
+  IrData ir_data_night;
 };
 
 class SmartLightSettingsStore {
@@ -49,9 +51,7 @@ class SmartLightSettingsStore {
   void saveAmbientLightModeEnabled(bool enabled);
   void saveAmbientLightThresholdPercent(int threshold_percent);
   void saveNightLightFeatureEnabled(bool enabled);
-  void saveIrDataLightOn(const IRRemote::IRData& data);
-  void saveIrDataLightOff(const IRRemote::IRData& data);
-  void saveIrDataNight(const IRRemote::IRData& data);
+  bool saveIrData(IrSlot slot, const IrData& data);
 
  private:
   NvsStore storage_;

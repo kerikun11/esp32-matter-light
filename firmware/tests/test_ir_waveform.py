@@ -58,6 +58,6 @@ int main() {
 ''')
             executable = root / 'test'
             subprocess.run(['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror',
-                            '-I'+str(root), '-I'+str(MAIN), str(root/'test.cpp'),
+                            '-I'+str(root), '-I'+str(MAIN), str(root/'test.cpp'), str(MAIN/'drivers/ir_waveform.cpp'),
                             '-o', str(executable)], check=True)
             subprocess.run([str(executable)], check=True)

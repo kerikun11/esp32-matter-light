@@ -6,6 +6,7 @@
 #include "console/smart_light_commands.h"
 
 #include <esp_system.h>
+#include <esp_timer.h>
 
 #include <cstdlib>
 
@@ -89,36 +90,16 @@ bool SmartLightCommandHandler::handleHostname(
 
 bool SmartLightCommandHandler::handleRecord(
     const std::vector<std::string>& tokens) {
-  if (tokens.size() < 2) {
+  if (tokens.size() != 2 || (tokens[1] != "on" && tokens[1] != "off" && tokens[1] != "night")) {
     LOGE("Usage: record <on|off|night>");
     return false;
   }
-
-  ir_remote_.clear();
-  LOGI("[IR] Receiver Listening ...");
-  if (!ir_remote_.waitForAvailable(10000)) {
-    LOGW("[IR] Timeout");
-    return false;
+  const IrSlot slot = tokens[1] == "on" ? IrSlot::kOn : tokens[1] == "off" ? IrSlot::kOff : IrSlot::kNight;
+  if (ir_learning_.request(slot, esp_timer_get_time() / 1000, false)) {
+    LOGI("[IR] Learning requested (10 seconds)");
+  } else {
+    LOGW("[IR] Learning already in progress");
   }
-
-  const auto ir_data = ir_remote_.get();
-  if (tokens[1] == "on") {
-    settings_.ir_data_light_on = ir_data;
-    settings_store_.saveIrDataLightOn(settings_.ir_data_light_on);
-    return false;
-  }
-  if (tokens[1] == "off") {
-    settings_.ir_data_light_off = ir_data;
-    settings_store_.saveIrDataLightOff(settings_.ir_data_light_off);
-    return false;
-  }
-  if (tokens[1] == "night") {
-    settings_.ir_data_night = ir_data;
-    settings_store_.saveIrDataNight(settings_.ir_data_night);
-    return false;
-  }
-
-  LOGE("Usage: record <on|off|night>");
   return false;
 }
 

@@ -23,8 +23,6 @@
 
 namespace {
 
-constexpr uint16_t kIrRecordTimeoutMs = 10000;
-constexpr uint16_t kIrResultIndicatorMs = 500;
 
 std::string requestHeader(httpd_req_t* req, const char* name) {
   const size_t length = httpd_req_get_hdr_value_len(req, name);
@@ -172,41 +170,43 @@ esp_err_t SmartLightWeb::handleRecord(httpd_req_t* req) {
     return respondMutation(req);
   }
 
-  ir_remote_.clear();
-  led_.blinkOnce(RgbLed::Color::kGreen, kIrRecordTimeoutMs + 1000);
-  if (!ir_remote_.waitForAvailable(kIrRecordTimeoutMs)) {
-    led_.blinkOnce(RgbLed::Color::kRed, kIrResultIndicatorMs);
-    showStatus("赤外線信号を受信できませんでした。もう一度お試しください。",
-               true);
+  const IrSlot slot = target == "on" ? IrSlot::kOn : target == "off" ? IrSlot::kOff : IrSlot::kNight;
+  const int64_t start_ms = esp_timer_get_time() / 1000;
+  bool accepted;
+  {
+    Lock lock(mutex_);
+    accepted = ir_learning_.request(slot, start_ms, true);
+  }
+  if (!accepted) {
+    showStatus("赤外線の学習中です。完了してから再操作してください。", true);
     return respondMutation(req);
   }
-
-  const auto ir_data = ir_remote_.get();
-  std::string recorded_button;
-  if (target == "on") {
+  IrLearning::Status result;
+  while (true) {
     {
       Lock lock(mutex_);
-      settings_.ir_data_light_on = ir_data;
+      if (!ir_learning_.pending()) {
+        result = ir_learning_.status();
+        ir_learning_.acknowledge();
+        break;
+      }
+      // Release an abandoned request even if the app task cannot respond.
+      if (esp_timer_get_time() / 1000 - start_ms >= IrLearning::kTimeoutMs + 2000) {
+        ir_learning_.cancel();
+        result = IrLearning::Status::kTimedOut;
+        break;
+      }
     }
-    settings_store_.saveIrDataLightOn(ir_data);
-    recorded_button = "点灯";
-  } else if (target == "off") {
-    {
-      Lock lock(mutex_);
-      settings_.ir_data_light_off = ir_data;
-    }
-    settings_store_.saveIrDataLightOff(ir_data);
-    recorded_button = "消灯";
-  } else {
-    {
-      Lock lock(mutex_);
-      settings_.ir_data_night = ir_data;
-    }
-    settings_store_.saveIrDataNight(ir_data);
-    recorded_button = "常夜灯";
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
-  led_.blinkOnce(RgbLed::Color::kGreen, kIrResultIndicatorMs);
-  showStatus(recorded_button + "ボタンの赤外線信号を記録しました。");
+  if (result == IrLearning::Status::kSucceeded) {
+    const char* label = slot == IrSlot::kOn ? "点灯" : slot == IrSlot::kOff ? "消灯" : "常夜灯";
+    showStatus(std::string(label) + "ボタンの赤外線信号を記録しました。");
+  } else if (result == IrLearning::Status::kSaveFailed) {
+    showStatus("赤外線信号を保存できませんでした。使用中の信号は変更していません。", true);
+  } else {
+    showStatus("赤外線信号を受信できませんでした。もう一度お試しください。", true);
+  }
   return respondMutation(req);
 }
 

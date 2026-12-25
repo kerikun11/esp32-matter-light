@@ -5,67 +5,32 @@
 #pragma once
 
 #include <driver/gpio.h>
-#include <esp_attr.h>
-#include <esp_intr_alloc.h>
-#include <driver/rmt_tx.h>
 #include <driver/rmt_encoder.h>
-#include <esp_timer.h>
+#include <driver/rmt_tx.h>
 #include <freertos/FreeRTOS.h>
-#include <freertos/task.h>
 
-#include <cmath>
-#include <cstdio>
-#include <vector>
+#include "drivers/ir_capture.h"
 
-#include "device_common/storage/nvs_store.h"
-#include "device_common/system/app_log.h"
-
+// Only the app task calls these methods; the GPIO ISR only updates capture_.
 class IRRemote {
  public:
-  static constexpr const int kRawDataBufferSize = 800;
-  static constexpr const int kRawDataMinSize = 8;
-  static constexpr const int kRawDataTimeoutUs = 40'000;
-  static constexpr const int kIrFinalizingTimeoutUs = 100'000;
-  using IRDataElement = uint16_t;
-  using IRData = std::vector<IRDataElement>;
+  IRRemote() = default;
+  IRRemote(const IRRemote&) = delete;
+  IRRemote& operator=(const IRRemote&) = delete;
 
   void begin(int tx, int rx);
-
   void clear();
-  bool available();
-  bool waitForAvailable(int timeout_ms = -1);
-  IRData get();
-
-  void send(const IRData& data);
-
-  static void print(const IRData& data, const char* label = NULL);
-  static bool isIrDataEqual(const IRData& a, const IRData& b,
-                            float tolerance_percent = 50.0f);
-
-  static bool saveToStorage(NvsStore& prefs, const char* key,
-                            const IRData& data);
-  static bool loadFromStorage(NvsStore& prefs, const char* key,
-                              IRData& data);
+  bool receive(IrData& data);
+  esp_err_t send(const IrData& data);
+  static void print(const IrData& data, const char* label = nullptr);
 
  private:
-  enum class IrReceiverState {
-    kIrReceiverOff,
-    kIrReceiverStart,
-    kIrReceiverReceiving,
-    kIrReceiverWaitingBlank,
-    kIrReceiverFinalizing,
-    kIrReceiverAvailable,
-  };
-
   rmt_channel_handle_t tx_channel_ = nullptr;
   rmt_encoder_handle_t tx_encoder_ = nullptr;
-  gpio_num_t pin_tx_, pin_rx_;
-  volatile IrReceiverState state_;
-  uint16_t raw_index_;
-  uint16_t raw_data_[kRawDataBufferSize];
-  volatile uint64_t prev_us_;
+  gpio_num_t pin_rx_ = GPIO_NUM_NC;
+  IrCapture capture_;
+  int64_t receive_after_us_ = 0;
   portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
 
-  void IRAM_ATTR isr();
   static void IRAM_ATTR isrEntryPoint(void* this_ptr);
 };

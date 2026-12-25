@@ -52,6 +52,7 @@ class SmartLightController {
   // this class (main app task) and web_ (esp_http_server's worker task).
   Mutex settings_mutex_;
   MatterLight matter_light_;
+  IrLearning ir_learning_;
   SmartLightCommandHandler command_handler_;
   SmartLightWeb web_;
 
@@ -64,6 +65,7 @@ class SmartLightController {
   void record(HistoryKind kind, const SmartLightRuntimeState& state, uint32_t detail = 0,
               const LightRequest* request = nullptr);
   void observe();
+  esp_err_t last_ir_error_ = ESP_OK;
   bool matter_report_pending_ = false;
   int64_t next_matter_report_ms_ = 0;
   bool last_occupancy_state_ = false;
@@ -74,7 +76,7 @@ class SmartLightController {
                      const LightRequest* request = nullptr);
   void applyRequest(const LightRequest& request, SmartLightRuntimeState& state);
   void reportMatterStates();
-  void sendIrSignal(const IRRemote::IRData& data, const char* label,
+  void sendIrSignal(const IrData& data, const char* label,
                     const SmartLightRuntimeState& state);
   void applyMatterEvents(SmartLightRuntimeState& state);
   void applyIrInput(SmartLightRuntimeState& state);

@@ -8,9 +8,8 @@
 
 #include <string>
 
-#include "device_common/drivers/rgb_led.h"
+#include "app/ir_learning.h"
 #include "device_common/system/lockable.h"
-#include "drivers/ir_remote.h"
 #include "settings/smart_light_settings.h"
 
 // Owns the on-device settings UI's HTTP server. All member state below,
@@ -23,12 +22,11 @@ class SmartLightWeb {
  public:
   SmartLightWeb(SmartLightSettings& settings, Mutex& settings_mutex,
                 SmartLightSettingsStore& settings_store,
-                IRRemote& ir_remote, RgbLed& led)
+                IrLearning& ir_learning)
       : settings_(settings),
         mutex_(settings_mutex),
         settings_store_(settings_store),
-        ir_remote_(ir_remote),
-        led_(led) {}
+        ir_learning_(ir_learning) {}
 
   void begin();
   void completeAction();
@@ -67,8 +65,7 @@ class SmartLightWeb {
   SmartLightSettings& settings_;
   Mutex& mutex_;
   SmartLightSettingsStore& settings_store_;
-  IRRemote& ir_remote_;
-  RgbLed& led_;
+  IrLearning& ir_learning_;
   httpd_handle_t server_ = nullptr;
 
   uint32_t operation_id_ = 0;

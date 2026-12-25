@@ -20,7 +20,8 @@ enum class HistoryKind : uint8_t {
   kObservationCancelled,
   kSettings,
   kMatterReport,
-  kIrReceived
+  kIrReceived,
+  kIrFailed
 };
 struct HistorySnapshot {
   int32_t idle_seconds = -1;

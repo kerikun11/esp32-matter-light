@@ -5,7 +5,7 @@
   let historyLoading = false;
   const historyKinds = {boot:'起動', accepted:'要求受信', rejected:'要求拒否', before:'操作前',
     after:'状態確定', occupancy:'在室変化', ir_sent:'IR送信',
-    ir_missing:'IRデータ未登録', observed:'5秒後の照度', observation_cancelled:'観測中止（後続IR送信）',
+    ir_failed:'IR送信エラー', ir_missing:'IRデータ未登録', observed:'5秒後の照度', observation_cancelled:'観測中止（後続IR送信）',
     settings:'設定', matter_report:'Matter状態通知', ir_received:'IR受信'};
   const historySources = {system:'システム', matter:'Matter', web:'Web', button:'ボタン', ir:'リモコン', occupancy:'人感'};
   const historyTargets = ['照明', '人感連動', '常夜灯'];
@@ -68,6 +68,7 @@
         else if (received) lines.push(`受信時：${sensingText(received)}`);
         const sent = find('ir_sent');
         if (sent) lines.push(`${sent.flags & 1 ? '点灯' : sent.flags & 4 ? '常夜灯' : '消灯'}IRを送信`);
+        if (find('ir_failed')) lines.push(`IR送信エラー（コード${find('ir_failed').detail}）`);
         if (find('ir_missing')) lines.push('IR未送信：学習データなし');
         const observed = find('observed');
         if (observed) lines.push(`送信${(observed.detail / 1000).toFixed(1)}秒後の照度：${observed.brightness}%${before ? `（操作前${before.brightness}%）` : ''}`);
@@ -145,6 +146,7 @@
           line.textContent = `起動後 ${(entry.ms / 1000).toFixed(3)}秒：${historyKinds[entry.kind] || entry.kind}`;
           if (['before', 'after', 'observed', 'occupancy', 'settings'].includes(entry.kind))
             line.textContent += `／${sensingText(entry)}／消灯設定${entry.timeout_seconds}秒`;
+          if (entry.kind === 'ir_failed') line.textContent += `／エラーコード${entry.detail}`;
           if (entry.kind === 'ir_sent') line.textContent += `／データ数${entry.detail}`;
           if (entry.kind === 'matter_report') line.textContent += entry.detail ? '／通知失敗' : '／通知完了';
           body.append(line);

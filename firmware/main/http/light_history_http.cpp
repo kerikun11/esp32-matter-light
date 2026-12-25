@@ -11,7 +11,7 @@
 namespace {
 constexpr uint32_t kPageSize = 32;
 const char* const kKinds[] = {"boot", "accepted", "rejected", "before", "after",
-                              "occupancy", "ir_sent", "ir_missing", "observed", "observation_cancelled", "settings", "matter_report", "ir_received"};
+                              "occupancy", "ir_sent", "ir_missing", "observed", "observation_cancelled", "settings", "matter_report", "ir_received", "ir_failed"};
 const char* const kSources[] = {"system", "matter", "web", "button", "ir", "occupancy"};
 bool parameter(const char* query, const char* key, uint32_t& value) {
   char text[24];

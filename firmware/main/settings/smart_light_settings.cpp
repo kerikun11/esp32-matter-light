@@ -5,6 +5,8 @@
 
 #include "settings/smart_light_settings.h"
 
+#include "settings/ir_storage.h"
+
 bool SmartLightSettingsStore::begin() {
   return storage_.open(SmartLightSettings::kPrefNamespace);
 }
@@ -28,11 +30,11 @@ SmartLightSettings SmartLightSettingsStore::load() {
                          SmartLightSettings::kAmbientLightThresholdPercentDefault);
   settings.night_light_feature_enabled =
       storage_.readBool(SmartLightSettings::kPrefNightFeature, true);
-  IRRemote::loadFromStorage(storage_, SmartLightSettings::kPrefIrOn,
+  loadIrData(storage_, SmartLightSettings::kPrefIrOn,
                             settings.ir_data_light_on);
-  IRRemote::loadFromStorage(storage_, SmartLightSettings::kPrefIrOff,
+  loadIrData(storage_, SmartLightSettings::kPrefIrOff,
                             settings.ir_data_light_off);
-  IRRemote::loadFromStorage(storage_, SmartLightSettings::kPrefIrNight,
+  loadIrData(storage_, SmartLightSettings::kPrefIrNight,
                             settings.ir_data_night);
 
   LOGI("[NVS] device_name: %s", settings.device_name.c_str());
@@ -76,14 +78,13 @@ void SmartLightSettingsStore::saveNightLightFeatureEnabled(bool enabled) {
   storage_.writeBool(SmartLightSettings::kPrefNightFeature, enabled);
 }
 
-void SmartLightSettingsStore::saveIrDataLightOn(const IRRemote::IRData& data) {
-  IRRemote::saveToStorage(storage_, SmartLightSettings::kPrefIrOn, data);
-}
-
-void SmartLightSettingsStore::saveIrDataLightOff(const IRRemote::IRData& data) {
-  IRRemote::saveToStorage(storage_, SmartLightSettings::kPrefIrOff, data);
-}
-
-void SmartLightSettingsStore::saveIrDataNight(const IRRemote::IRData& data) {
-  IRRemote::saveToStorage(storage_, SmartLightSettings::kPrefIrNight, data);
+bool SmartLightSettingsStore::saveIrData(IrSlot slot, const IrData& data) {
+  const char* key = nullptr;
+  switch (slot) {
+    case IrSlot::kOn: key = SmartLightSettings::kPrefIrOn; break;
+    case IrSlot::kOff: key = SmartLightSettings::kPrefIrOff; break;
+    case IrSlot::kNight: key = SmartLightSettings::kPrefIrNight; break;
+    default: return false;
+  }
+  return ::saveIrData(storage_, key, data);
 }

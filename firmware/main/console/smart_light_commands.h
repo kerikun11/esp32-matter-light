@@ -9,7 +9,7 @@
 #include "console/command_parser.h"
 #include "device_common/system/app_log.h"
 #include "drivers/brightness_sensor.h"
-#include "drivers/ir_remote.h"
+#include "app/ir_learning.h"
 #include "matter/matter_light.h"
 #include "settings/smart_light_settings.h"
 
@@ -18,13 +18,13 @@ class SmartLightCommandHandler {
   SmartLightCommandHandler(CommandParser& command_parser,
                            SmartLightSettings& settings,
                            SmartLightSettingsStore& settings_store,
-                           IRRemote& ir_remote,
+                           IrLearning& ir_learning,
                            BrightnessSensor& brightness_sensor,
                            MatterLight& matter_light)
       : command_parser_(command_parser),
         settings_(settings),
         settings_store_(settings_store),
-        ir_remote_(ir_remote),
+        ir_learning_(ir_learning),
         brightness_sensor_(brightness_sensor),
         matter_light_(matter_light) {}
 
@@ -34,7 +34,7 @@ class SmartLightCommandHandler {
   CommandParser& command_parser_;
   SmartLightSettings& settings_;
   SmartLightSettingsStore& settings_store_;
-  IRRemote& ir_remote_;
+  IrLearning& ir_learning_;
   BrightnessSensor& brightness_sensor_;
   MatterLight& matter_light_;
 

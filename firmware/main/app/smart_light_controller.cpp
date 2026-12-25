@@ -21,9 +21,10 @@
 #include "device_common/system/app_log.h"
 
 SmartLightController::SmartLightController()
-    : command_handler_(command_parser_, settings_, settings_store_, ir_remote_,
+    : ir_learning_(ir_remote_, settings_, settings_store_),
+      command_handler_(command_parser_, settings_, settings_store_, ir_learning_,
                        brightness_sensor_, matter_light_),
-      web_(settings_, settings_mutex_, settings_store_, ir_remote_, led_) {}
+      web_(settings_, settings_mutex_, settings_store_, ir_learning_) {}
 
 bool SmartLightController::begin() {
   LightHistory::instance().begin(esp_random());
@@ -183,6 +184,7 @@ void SmartLightController::commitOutputs(const SmartLightRuntimeState& state,
 void SmartLightController::applyRequest(const LightRequest& request,
                                         SmartLightRuntimeState& state) {
   active_request_ = request;
+  last_ir_error_ = ESP_OK;
   if (!active_request_.operation_id) {
     active_request_.operation_id = LightHistory::instance().nextOperation();
     record(HistoryKind::kAccepted, state);
@@ -221,11 +223,13 @@ void SmartLightController::reportMatterStates() {
   next_matter_report_ms_ = now_ms + 1000;
 }
 
-void SmartLightController::sendIrSignal(const IRRemote::IRData& data,
+void SmartLightController::sendIrSignal(const IrData& data,
                                         const char* label, const SmartLightRuntimeState& state) {
   LOGI("[IR-Tx] %s (size: %zu)", label, data.size());
   led_.blinkOnce(RgbLed::Color::kGreen);
   if (data.empty()) {
+    last_ir_error_ = ESP_ERR_NOT_FOUND;
+    led_.blinkOnce(RgbLed::Color::kRed);
     record(HistoryKind::kIrMissing, state);
     return;
   }
@@ -233,7 +237,13 @@ void SmartLightController::sendIrSignal(const IRRemote::IRData& data,
     record(HistoryKind::kObservationCancelled, buildRuntimeState(), 0, &observation_.request);
     observation_.active = false;
   }
-  ir_remote_.send(data);
+  last_ir_error_ = ir_remote_.send(data);
+  if (last_ir_error_ != ESP_OK) {
+    LOGE("[IR-Tx] %s failed: %s", label, esp_err_to_name(last_ir_error_));
+    record(HistoryKind::kIrFailed, state, static_cast<uint32_t>(last_ir_error_));
+    led_.blinkOnce(RgbLed::Color::kRed);
+    return;
+  }
   observation_ = {active_request_, esp_timer_get_time() / 1000, true};
   record(HistoryKind::kIrSent, state, data.size());
   LOGI("[IR-Tx] %s sent", label);
@@ -248,38 +258,50 @@ void SmartLightController::applyMatterEvents(SmartLightRuntimeState& state) {
 }
 
 void SmartLightController::applyIrInput(SmartLightRuntimeState& state) {
-  if (!ir_remote_.available()) return;
-
-  const auto ir_data = ir_remote_.get();
-  ir_remote_.clear();
+  using Status = IrLearning::Status;
+  const auto previous = ir_learning_.status();
+  const bool was_pending = ir_learning_.pending();
+  IrData ir_data;
+  const bool normal_frame = ir_learning_.poll(esp_timer_get_time() / 1000, ir_data);
+  const auto current = ir_learning_.status();
+  if (previous == Status::kQueued && current == Status::kListening) {
+    led_.blinkOnce(RgbLed::Color::kGreen, IrLearning::kTimeoutMs);
+  }
+  if (was_pending && !ir_learning_.pending()) {
+    const bool success = current == Status::kSucceeded;
+    led_.blinkOnce(success ? RgbLed::Color::kGreen : RgbLed::Color::kRed, 500);
+    LOGI("[IR] Learning %s", success ? "saved" : current == Status::kSaveFailed ? "save failed" : "timed out");
+    if (!ir_learning_.fromWeb()) ir_learning_.acknowledge();
+  }
+  if (!normal_frame) return;
   LightRequest received{LightRequest::Target::kLight, LightRequest::Action::kToggle,
                         LightHistory::instance().nextOperation(), RequestSource::kIr};
-  const bool received_on = IRRemote::isIrDataEqual(ir_data, settings_.ir_data_light_on);
-  const bool received_off = IRRemote::isIrDataEqual(ir_data, settings_.ir_data_light_off);
+  const bool received_on = isIrDataEqual(ir_data, settings_.ir_data_light_on);
+  const bool received_off = isIrDataEqual(ir_data, settings_.ir_data_light_off);
   received.action = received_on ? LightRequest::Action::kOn : LightRequest::Action::kOff;
   // Preserve the original remote signal before resolving a sensor-toggle request.
-  record(HistoryKind::kIrReceived, state, received_on || received_off ? ir_data.size() : 0, &received);
-  if (received_on) {
+  record(HistoryKind::kIrReceived, state, received_on != received_off ? ir_data.size() : 0, &received);
+  if (received_on && !received_off) {
     LOGI("[IR-Rx] Light ON Signal Received");
     auto request = SmartLightAutomation::irRequest(true, state);
     request.source = RequestSource::kIr;
     request.operation_id = received.operation_id;
     applyRequest(request, state);
-    led_.blinkOnce(RgbLed::Color::kGreen);
+    if (last_ir_error_ == ESP_OK) led_.blinkOnce(RgbLed::Color::kGreen);
     return;
   }
 
-  if (received_off) {
+  if (received_off && !received_on) {
     LOGI("[IR-Rx] Light OFF Signal Received");
     auto request = SmartLightAutomation::irRequest(false, state);
     request.source = RequestSource::kIr;
     request.operation_id = received.operation_id;
     applyRequest(request, state);
-    led_.blinkOnce(RgbLed::Color::kGreen);
+    if (last_ir_error_ == ESP_OK) led_.blinkOnce(RgbLed::Color::kGreen);
     return;
   }
 
-  LOGW("[IR-Rx] Unknown Signal Received");
+  LOGW("[IR-Rx] Unknown or ambiguous signal received");
   IRRemote::print(ir_data);
 }
 
@@ -304,6 +326,12 @@ void SmartLightController::reportWebAction(
     const SmartLightRuntimeState& directly_requested_state,
     const SmartLightRuntimeState& final_state) {
   if (action == WebAction::kNone) return;
+  if (last_ir_error_ != ESP_OK) {
+    web_.showStatus(last_ir_error_ == ESP_ERR_NOT_FOUND
+                        ? "赤外線信号が未登録のため、送信できませんでした。"
+                        : "赤外線信号を送信できませんでした。履歴を確認してください。", true);
+    return;
+  }
 
   const char* action_label = "";
   switch (action) {
