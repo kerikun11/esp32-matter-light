@@ -162,7 +162,13 @@
       get('history-status').textContent = status.join(' ');
       if (download) {
         const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}));
-        const link = document.createElement('a'); link.href = url; link.download = `light-history-${first.boot_id}.json`;
+        const now = new Date();
+        const pad = value => String(value).padStart(2, '0');
+        const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+        const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `light-history-${first.boot_id}-${date}-${time}.json`;
         link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
     } catch (error) {
