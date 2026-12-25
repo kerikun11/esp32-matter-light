@@ -25,3 +25,6 @@ python3 firmware/tests/verify_device.py --host 192.168.0.60 -v
 
 `test_history*.py` は履歴バッファ・HTTP API・操作別表示と日時換算を検証する。
 上記の一括実行に含まれ、g++とNode.jsが必要。
+
+`test_ir_waveform.py` はRMT用の波形変換を検証する。長い区間の分割・奇数長・ゼロ長を含め、
+レベルと合計時間が保存されることを確認する。実際の照明応答は実機の照度変化で別途確認する。

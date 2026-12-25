@@ -11,7 +11,7 @@ idf_component_register(
     "matter/matter_light.cpp"
     "settings/smart_light_settings.cpp"
   INCLUDE_DIRS "."
-  PRIV_REQUIRES device_common esp_matter driver esp_adc esp_driver_usb_serial_jtag
+  PRIV_REQUIRES device_common esp_matter driver esp_driver_rmt esp_adc esp_driver_usb_serial_jtag
                 esp_app_format esp_http_server esp_netif esp_system esp_timer
                 esp_wifi app_update freertos led_strip log mdns nvs_flash json
 )

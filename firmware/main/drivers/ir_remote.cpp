@@ -1,5 +1,9 @@
 #include "drivers/ir_remote.h"
 
+#include <soc/soc_caps.h>
+
+#include "drivers/ir_waveform.h"
+
 ////////////////////////////////////////////////////////////////////////////////
 
 void IRRemote::begin(int tx, int rx) {
@@ -7,11 +11,21 @@ void IRRemote::begin(int tx, int rx) {
   pin_rx_ = static_cast<gpio_num_t>(rx);
   state_ = IrReceiverState::kIrReceiverStart;
 
-  gpio_config_t tx_cfg = {};
-  tx_cfg.pin_bit_mask = 1ULL << pin_tx_;
-  tx_cfg.mode = GPIO_MODE_OUTPUT;
-  gpio_config(&tx_cfg);
-  gpio_set_level(pin_tx_, 0);
+  rmt_tx_channel_config_t tx_cfg = {};
+  tx_cfg.gpio_num = pin_tx_;
+  tx_cfg.clk_src = RMT_CLK_SRC_DEFAULT;
+  tx_cfg.resolution_hz = 1'000'000;
+  // Reserve one block so the status LED can keep its own RMT channel.
+  tx_cfg.mem_block_symbols = SOC_RMT_MEM_WORDS_PER_CHANNEL;
+  tx_cfg.trans_queue_depth = 1;
+  ESP_ERROR_CHECK(rmt_new_tx_channel(&tx_cfg, &tx_channel_));
+  rmt_carrier_config_t carrier = {};
+  carrier.frequency_hz = 38'000;
+  carrier.duty_cycle = 1.0f / 3.0f;
+  ESP_ERROR_CHECK(rmt_apply_carrier(tx_channel_, &carrier));
+  rmt_copy_encoder_config_t encoder_cfg = {};
+  ESP_ERROR_CHECK(rmt_new_copy_encoder(&encoder_cfg, &tx_encoder_));
+  ESP_ERROR_CHECK(rmt_enable(tx_channel_));
 
   gpio_config_t rx_cfg = {};
   rx_cfg.pin_bit_mask = 1ULL << pin_rx_;
@@ -86,31 +100,29 @@ void IRRemote::isrEntryPoint(void* this_ptr) {
 }
 
 void IRRemote::send(const IRData& data) {
-  // The 8us/16us bit-bang loop below generates the IR carrier waveform
-  // directly by hand-timing GPIO toggles; if ANY interrupt (Wi-Fi, BLE,
-  // the FreeRTOS tick, ...) preempts it mid-pulse, that pulse stretches by
-  // however long the interrupt took, which is enough to make a real IR
-  // receiver fail to decode the signal even though this function completes
-  // and reports success. Disabling only the RX GPIO's own interrupt (as a
-  // prior version of this function did, to avoid disturbing Wi-Fi/BLE
-  // timing) does not protect the waveform; use a full critical section.
+  if (data.empty()) return;
+  const auto symbols = makeIrWaveform(data);
+  if (symbols.empty()) return;
+
+  // Disable RX at the peripheral, so our own transmission cannot leave a
+  // pending GPIO interrupt that is mistaken for a remote command afterwards.
+  ESP_ERROR_CHECK(gpio_intr_disable(pin_rx_));
   portENTER_CRITICAL(&mux_);
-  {
-    enum IrReceiverState state_cache = state_;
-    state_ = IrReceiverState::kIrReceiverOff;
-    for (uint16_t count = 0; count < data.size(); count++) {
-      uint64_t us = esp_timer_get_time();
-      uint16_t time = data[count];
-      do {
-        gpio_set_level(pin_tx_, !(count & 1));
-        esp_rom_delay_us(8);
-        gpio_set_level(pin_tx_, 0);
-        esp_rom_delay_us(16);
-      } while (int32_t(us + time - esp_timer_get_time()) > 0);
-    }
-    state_ = state_cache;
-  }
+  state_ = IrReceiverState::kIrReceiverOff;
+  raw_index_ = 0;
   portEXIT_CRITICAL(&mux_);
+
+  rmt_transmit_config_t config = {};
+  ESP_ERROR_CHECK(rmt_transmit(tx_channel_, tx_encoder_, symbols.data(),
+                             symbols.size() * sizeof(symbols[0]), &config));
+  // Keep symbols alive until the hardware finishes. Interrupts stay enabled.
+  ESP_ERROR_CHECK(rmt_tx_wait_all_done(tx_channel_, -1));
+
+  portENTER_CRITICAL(&mux_);
+  prev_us_ = esp_timer_get_time();
+  state_ = IrReceiverState::kIrReceiverStart;
+  portEXIT_CRITICAL(&mux_);
+  ESP_ERROR_CHECK(gpio_intr_enable(pin_rx_));
   LOGD("[IR] Send OK (size: %zu)", data.size());
 }
 

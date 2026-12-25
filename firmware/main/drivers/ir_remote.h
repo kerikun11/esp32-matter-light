@@ -7,7 +7,8 @@
 #include <driver/gpio.h>
 #include <esp_attr.h>
 #include <esp_intr_alloc.h>
-#include <esp_rom_sys.h>
+#include <driver/rmt_tx.h>
+#include <driver/rmt_encoder.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -56,6 +57,8 @@ class IRRemote {
     kIrReceiverAvailable,
   };
 
+  rmt_channel_handle_t tx_channel_ = nullptr;
+  rmt_encoder_handle_t tx_encoder_ = nullptr;
   gpio_num_t pin_tx_, pin_rx_;
   volatile IrReceiverState state_;
   uint16_t raw_index_;

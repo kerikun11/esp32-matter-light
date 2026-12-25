@@ -62,3 +62,6 @@ git add firmware/components/device_common
 履歴mutexはコピー時だけ保持し、HTTP送信中は保持しない。欠落と起動IDの変更を検出する。
 `web/history.js` は手動取得・操作別表示・JSON保存を担当する。
 日時はブラウザで推定し、保存JSONの `time_sync.boot_epoch_ms + events[].ms` で復元できる。
+
+IR送信はRMTで38kHz・デューティ比1/3の搬送波を生成し、学習済みの区間長を1µs単位で再生する。
+送信完了まで待機する間もCPU割り込みは有効とし、自己受信を避けるため受信GPIOの割り込みのみ停止する。
