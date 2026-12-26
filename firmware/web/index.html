@@ -15,45 +15,38 @@
     <div id="preview" class="notice" hidden>PC確認用プレビューです。操作しても実機の設定は変更されません。</div>
     <section class="hero">
       <h1><a id="device-name" href="/" style="color:inherit;text-decoration:none">KERI's Light Hub</a></h1>
-      <div class="topbar">
-        <section class="card">
-          <div class="control-grid">
-            <div class="control-item">
-              <span class="label">照明</span>
-              <form class="toggle-form" method="post" action="/action">
-                <input type="hidden" name="target" value="light">
-                <input type="hidden" name="state" value="">
-                <button disabled class="toggle-btn pending">読込中…</button>
-              </form>
-            </div>
-            <div class="control-item">
-              <span class="label">人感センサ連動</span>
-              <form class="toggle-form" method="post" action="/action">
-                <input type="hidden" name="target" value="switch">
-                <input type="hidden" name="state" value="">
-                <button disabled class="toggle-btn pending">読込中…</button>
-              </form>
-            </div>
-            <div id="night-control" class="control-item" hidden>
-              <span class="label">常夜灯</span>
-              <form class="toggle-form" method="post" action="/action">
-                <input type="hidden" name="target" value="night">
-                <input type="hidden" name="state" value="">
-                <button disabled class="toggle-btn pending">読込中…</button>
-              </form>
-            </div>
-          </div>
-        </section>
-        <div class="stat">
-          <span class="label">明るさ連動</span>
-          <div class="ambient-row">
-            <form class="toggle-form" method="post" action="/action">
-              <input type="hidden" name="target" value="ambient">
-              <input type="hidden" name="state" value="">
-              <button disabled class="toggle-btn pending">読込中…</button>
-            </form>
-            <div class="value"><span id="ambient-value">—</span>%</div>
-          </div>
+      <div class="control-grid">
+        <div class="control-item">
+          <span class="label">照明</span>
+          <form class="toggle-form" method="post" action="/action">
+            <input type="hidden" name="target" value="light">
+            <input type="hidden" name="state" value="">
+            <button disabled class="toggle-btn pending">読込中…</button>
+          </form>
+        </div>
+        <div id="night-control" class="control-item" hidden>
+          <span class="label">常夜灯</span>
+          <form class="toggle-form" method="post" action="/action">
+            <input type="hidden" name="target" value="night">
+            <input type="hidden" name="state" value="">
+            <button disabled class="toggle-btn pending">読込中…</button>
+          </form>
+        </div>
+        <div class="control-item">
+          <span class="label">人感センサ連動</span>
+          <form class="toggle-form" method="post" action="/action">
+            <input type="hidden" name="target" value="switch">
+            <input type="hidden" name="state" value="">
+            <button disabled class="toggle-btn pending">読込中…</button>
+          </form>
+        </div>
+        <div class="control-item">
+          <span class="label">照度センサ連動 <span class="ambient-reading"><span id="ambient-value">—</span>%</span></span>
+          <form class="toggle-form" data-independent method="post" action="/action">
+            <input type="hidden" name="target" value="ambient">
+            <input type="hidden" name="state" value="">
+            <button disabled class="toggle-btn pending">読込中…</button>
+          </form>
         </div>
       </div>
     </section>
@@ -62,119 +55,130 @@
     <div id="status" class="status" role="status" hidden></div>
 
     <details id="settings-pane" class="fold">
-        <summary>設定<span>タップして開閉</span></summary>
+        <summary>設定</summary>
         <div class="body">
-          <form id="settings-form" class="stack" method="post" action="/settings">
-            <div>
-              <h2 class="section-title">基本設定</h2>
-              <p class="section-description">以下の項目は、画面下の「設定を保存」でまとめて反映されます。</p>
-            </div>
-            <div class="settings-grid">
-              <label class="setting-card">
-                <span>デバイス名</span>
-                <input name="device_name" type="text" maxlength="64" required value="KERI's Light Hub">
-                <span class="mini">タイトルとブラウザのタブに表示されます。</span>
-              </label>
-              <label class="setting-card">
-                <span>ホスト名</span>
-                <input name="hostname" type="text" maxlength="63" required pattern="[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?" autocapitalize="off" spellcheck="false" value="">
-                <span class="mini">この画面は<strong>http://&lt;ホスト名&gt;.local</strong>でアクセスできます。</span>
-              </label>
-              <label class="setting-card">
-                <span>自動消灯時間（秒）</span>
-                <input name="timeout" type="number" min="1" inputmode="numeric" value="">
-                <span class="mini">人感センサ連動がオンの場合、この時間非検出が続いた場合に自動消灯します。</span>
-              </label>
-              <div class="setting-card">
-                <span>明るさ連動の閾値</span>
-                <span class="mini">明るさ連動がオンの場合、この値を基準に明るさを判定します。</span>
-                <div class="range-row">
-                  <input id="threshold" name="ambient_threshold" type="range" min="0" max="100" value="" oninput="thresholdValue.textContent=this.value">
-                  <strong><span id="thresholdValue"></span>%</strong>
+          <nav class="settings-tabs" aria-label="設定カテゴリ">
+            <button type="button" aria-controls="panel-general" aria-pressed="true">設定</button>
+            <button type="button" aria-controls="panel-remote" aria-pressed="false">リモコン</button>
+            <button type="button" aria-controls="panel-matter" aria-pressed="false">Matter</button>
+            <button type="button" aria-controls="panel-diagnostics" aria-pressed="false">診断</button>
+          </nav>
+          <div class="settings-panel" id="panel-general">
+            <form id="settings-form" class="stack" method="post" action="/settings">
+              <div class="settings-grid">
+                <section class="setting-card settings-group">
+                  <h2 class="section-title">自動制御</h2>
+                  <label class="field">
+                    <span>自動消灯時間（秒）</span>
+                    <input name="timeout" type="number" min="1" inputmode="numeric" value="">
+                    <span class="mini">人感センサ連動がオンの場合、この時間非検出が続いた場合に自動消灯します。</span>
+                  </label>
+                  <div class="field">
+                    <label for="threshold">照度センサ連動の閾値</label>
+                    <span class="mini">照度センサ連動がオンの場合、この値を基準に明るさを判定します。</span>
+                    <div class="range-row">
+                      <input id="threshold" name="ambient_threshold" type="range" min="0" max="100" value="">
+                      <strong><span id="thresholdValue"></span>%</strong>
+                    </div>
+                  </div>
+                </section>
+                <section class="setting-card settings-group">
+                  <h2 class="section-title">デバイス</h2>
+                  <label class="field">
+                    <span>デバイス名</span>
+                    <input name="device_name" type="text" maxlength="64" required value="KERI's Light Hub">
+                    <span class="mini">タイトルとブラウザのタブに表示されます。</span>
+                  </label>
+                  <label class="field">
+                    <span>ホスト名</span>
+                    <input name="hostname" type="text" maxlength="63" required pattern="[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?" autocapitalize="off" spellcheck="false" value="">
+                    <span class="mini">この画面は<strong>http://&lt;ホスト名&gt;.local</strong>でアクセスできます。</span>
+                  </label>
+                </section>
+              </div>
+              <div class="row save-row">
+                <p class="mini">デバイス名、ホスト名、自動消灯時間、照度センサ連動の閾値をまとめて保存します。</p>
+                <button disabled>設定を保存</button>
+              </div>
+            </form>
+          </div>
+          <div class="settings-panel" id="panel-remote" hidden>
+            <section class="section" aria-labelledby="ir-title">
+              <div>
+                <h2 id="ir-title" class="section-title">赤外線リモコン登録</h2>
+                <p class="section-description">登録する操作を選び、10秒以内に対応するリモコンのボタンを押してください。</p>
+              </div>
+              <form class="group" method="post" action="/record">
+                <button disabled class="warn" name="target" value="on">点灯を登録</button>
+                <button disabled class="warn" name="target" value="off">消灯を登録</button>
+                <button disabled id="night-record" class="warn" name="target" value="night" hidden>常夜灯を登録</button>
+              </form>
+            </section>
+          </div>
+          <div class="settings-panel" id="panel-matter" hidden>
+            <section class="section" aria-labelledby="pairing-title">
+              <h2 id="pairing-title" class="section-title">ペアリング</h2>
+              <p id="commissioning-status" class="section-description" role="status">状態：未取得</p>
+              <div id="pairing" class="pairing" hidden>
+                <div class="mini">ペアリングコード</div>
+                <code id="manual-code"></code>
+                <div class="mini"><a id="qr-link" href="#" target="_blank" rel="noopener">QRコードを表示</a></div>
+              </div>
+              <form method="post" action="/matter">
+                <input type="hidden" name="action" value="commission">
+                <button id="commissioning-start" disabled>ペアリング受付を開始</button>
+              </form>
+              <p class="section-description">5分間、新しいMatterコントローラーへの登録を受け付けます。</p>
+              <p id="matter-result" class="section-description" role="status"></p>
+            </section>
+            <section class="section" aria-labelledby="fabric-title">
+              <h2 id="fabric-title" class="section-title">登録済みコントローラー（Fabric） <span id="fabric-count"></span></h2>
+              <p class="section-description">このデバイスが登録されているMatterネットワークです。</p>
+              <div id="fabric-list" class="fabric-list"></div>
+            </section>
+            <section class="section" aria-labelledby="feature-title">
+              <h2 id="feature-title" class="section-title">常夜灯エンドポイント</h2>
+              <div class="row">
+                <div class="field" style="flex:1">
+                  <span class="mini">Matterの常夜灯エンドポイントを有効にします。変更すると自動的に再起動します。</span>
                 </div>
+                <form class="toggle-form" method="post" action="/action">
+                  <input type="hidden" name="target" value="night_feature">
+                  <input type="hidden" name="state" value="">
+                  <button disabled class="toggle-btn pending">読込中…</button>
+                </form>
               </div>
-            </div>
-            <div class="row save-row">
-              <p class="mini">デバイス名、ホスト名、自動消灯時間、明るさ連動の閾値をまとめて保存します。</p>
-              <button disabled>設定を保存</button>
-            </div>
-          </form>
-          <section class="section" aria-labelledby="feature-title">
-            <h2 id="feature-title" class="section-title">デバイス機能</h2>
-            <div class="row">
-              <div class="field" style="flex:1">
-                <span>常夜灯エンドポイント</span>
-                <span class="mini">Matterの常夜灯エンドポイントを有効にします。変更すると自動的に再起動します。</span>
+            </section>
+          </div>
+          <div class="settings-panel" id="panel-diagnostics" hidden>
+            <section class="section" aria-labelledby="history-title">
+              <h2 id="history-title" class="section-title">動作履歴</h2>
+              <div>
+                <p class="section-description">操作や状態の変化を確認できます。最新512件の記録を保持し、再起動すると消去します。</p>
+                <p class="section-description">照明のON/OFFとIR送信は、デバイス側の動作記録です。照明器具が実際に反応したかどうかは確認していません。</p>
               </div>
-              <form class="toggle-form" method="post" action="/action">
-                <input type="hidden" name="target" value="night_feature">
-                <input type="hidden" name="state" value="">
-                <button disabled class="toggle-btn pending">読込中…</button>
-              </form>
-            </div>
-          </section>
-
-          <section class="section" aria-labelledby="ir-title">
-            <div>
-              <h2 id="ir-title" class="section-title">赤外線リモコン学習</h2>
-              <p class="section-description">記録するボタンを押し、10秒以内にリモコンの信号を送信してください。</p>
-            </div>
-            <form class="group" method="post" action="/record">
-              <button disabled class="warn" name="target" value="on">点灯ボタンを記録</button>
-              <button disabled class="warn" name="target" value="off">消灯ボタンを記録</button>
-              <button disabled id="night-record" class="warn" name="target" value="night" hidden>常夜灯ボタンを記録</button>
-            </form>
-          </section>
-
-          <section class="section" aria-labelledby="history-title">
-            <h2 id="history-title" class="section-title">動作履歴</h2>
-            <div>
-              <p class="section-description">操作や状態の変化を確認できます。最新512件の記録を保持し、再起動すると消去します。</p>
-              <p class="section-description">照明のON/OFFとIR送信は、デバイス側の動作記録です。照明器具が実際に反応したかどうかは確認していません。</p>
-            </div>
-            <div class="row">
-              <button type="button" data-history-action id="history-load">履歴を更新</button>
-              <button type="button" data-history-action id="history-download">JSONで保存</button>
-            </div>
-            <p id="history-status" class="section-description" role="status">「履歴を更新」を押すと、最新の履歴を表示します。</p>
-            <div class="history-scroll"><table class="info-table history-table"><tbody id="history-events"></tbody></table></div>
-          </section>
-
-          <section class="section" aria-labelledby="info-title">
-            <h2 id="info-title" class="section-title">デバイス情報</h2>
-            <p id="info-status" class="section-description" role="status">設定を開くと最新情報を取得します。</p>
-            <table class="info-table" aria-labelledby="info-title"><tbody id="device-info"></tbody></table>
-          </section>
-
-          <section class="section" aria-labelledby="matter-title">
-            <h2 id="matter-title" class="section-title">Matter</h2>
-            <h3 class="section-title">Fabric一覧 <span id="fabric-count"></span></h3>
-            <p class="section-description">このデバイスが登録されているMatterネットワークです。</p>
-            <div id="fabric-list" class="fabric-list"></div>
-            <h3 class="section-title">ペアリング</h3>
-            <p id="commissioning-status" class="section-description" role="status">状態：未取得</p>
-            <div id="pairing" class="pairing" hidden>
-              <div class="mini">ペアリングコード</div>
-              <code id="manual-code"></code>
-              <div class="mini"><a id="qr-link" href="#" target="_blank" rel="noopener">QRコードを表示</a></div>
-            </div>
-            <form method="post" action="/matter">
-              <input type="hidden" name="action" value="commission">
-              <button id="commissioning-start" disabled>ペアリング受付を開始</button>
-            </form>
-            <p class="section-description">5分間、新しいMatterコントローラーへの登録を受け付けます。</p>
-            <p id="matter-result" class="section-description" role="status"></p>
-          </section>
-
-          <section class="section" aria-labelledby="system-title">
-            <h2 id="system-title" class="section-title">システム</h2>
-            <div class="row">
-              <p class="section-description">デバイスを再起動します。照明の状態と設定は保持されます。</p>
-              <form method="post" action="/reboot" data-confirm="デバイスを再起動しますか？">
-                <button class="secondary">再起動</button>
-              </form>
-            </div>
-          </section>
+              <div class="row">
+                <button type="button" data-history-action id="history-load">履歴を更新</button>
+                <button type="button" data-history-action id="history-download" class="secondary">JSONで保存</button>
+              </div>
+              <p id="history-status" class="section-description" role="status">「履歴を更新」を押すと、最新の履歴を表示します。</p>
+              <div class="history-scroll"><table class="info-table history-table"><tbody id="history-events"></tbody></table></div>
+            </section>
+            <section class="section" aria-labelledby="info-title">
+              <h2 id="info-title" class="section-title">デバイス情報</h2>
+              <p id="info-status" class="section-description" role="status">設定を開くと最新情報を取得します。</p>
+              <table class="info-table" aria-labelledby="info-title"><tbody id="device-info"></tbody></table>
+            </section>
+            <section class="section" aria-labelledby="system-title">
+              <h2 id="system-title" class="section-title">システム</h2>
+              <div class="row">
+                <p class="section-description">デバイスを再起動します。照明の状態と設定は保持されます。</p>
+                <form method="post" action="/reboot" data-confirm="デバイスを再起動しますか？">
+                  <button class="secondary">再起動</button>
+                </form>
+              </div>
+            </section>
+          </div>
         </div>
     </details>
   </main>

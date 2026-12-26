@@ -7,7 +7,7 @@
   let commissioningOpen = false;
   let fabricSignature = null;
   const get = (id) => document.getElementById(id);
-  const buttons = () => document.querySelectorAll('button:not([data-history-action])');
+  const buttons = () => document.querySelectorAll('form button');
   const labels = new Map(Array.from(buttons(), (button) => [button, button.textContent]));
   const notice = (message, error = false) => {
     const status = get('status');
@@ -61,6 +61,16 @@
   }
 
   const request = DeviceUI.request;
+  const tabs = document.querySelectorAll('.settings-tabs button');
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    tabs.forEach((item) => {
+      item.setAttribute('aria-pressed', String(item === tab));
+      get(item.getAttribute('aria-controls')).hidden = item !== tab;
+    });
+  }));
+  get('threshold').addEventListener('input', (event) => {
+    get('thresholdValue').textContent = event.target.value;
+  });
 
   document.addEventListener('submit', async (event) => {
     const form = event.target;
@@ -83,7 +93,7 @@
     const linked = form.getAttribute('action') === '/action' &&
       ['light', 'switch', 'night'].includes(data.get('target'));
     const pending = linked
-      ? Array.from(document.querySelectorAll('.control-grid button'))
+      ? Array.from(document.querySelectorAll('.control-grid .toggle-form:not([data-independent]) button'))
       : [button].filter(Boolean);
     pending.forEach((item) => {
       item.classList.add('pending');

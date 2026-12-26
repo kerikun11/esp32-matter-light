@@ -55,7 +55,20 @@ class WebTests(unittest.TestCase):
 
     def test_settings_layout_and_reboot(self):
         source = server.TEMPLATE.read_text(encoding="utf-8")
-        self.assertLess(source.index("赤外線リモコン学習"), source.index("デバイス情報"))
+        controls = source.split('class="control-grid"', 1)[1].split("</section>", 1)[0]
+        self.assertEqual(
+            re.findall(r'name="target" value="([^"]+)"', controls),
+            ["light", "night", "switch", "ambient"],
+        )
+        self.assertIn('<details id="settings-pane" class="fold">', source)
+        self.assertIn("<summary>設定</summary>", source)
+        self.assertEqual(
+            re.findall(r'aria-controls="panel-(\w+)"', source),
+            ["general", "remote", "matter", "diagnostics"],
+        )
+        remote = source.split('id="panel-remote" hidden', 1)[1].split('id="panel-matter"', 1)[0]
+        self.assertIn("赤外線リモコン登録", remote)
+        self.assertIn('action="/record"', remote)
         self.assertIn("/reboot", source)
         status, _, body = self.request(
             "/reboot", {"Accept": "application/json"}, {})
