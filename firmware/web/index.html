@@ -24,7 +24,7 @@
             <button disabled class="toggle-btn pending">読込中…</button>
           </form>
         </div>
-        <div id="night-control" class="control-item" hidden>
+        <div id="night-control" class="control-item">
           <span class="label">常夜灯</span>
           <form class="toggle-form" method="post" action="/action">
             <input type="hidden" name="target" value="night">
@@ -111,7 +111,7 @@
               <form class="group" method="post" action="/record">
                 <button disabled class="warn" name="target" value="on">点灯を登録</button>
                 <button disabled class="warn" name="target" value="off">消灯を登録</button>
-                <button disabled id="night-record" class="warn" name="target" value="night" hidden>常夜灯を登録</button>
+                <button disabled id="night-record" class="warn" name="target" value="night">常夜灯を登録</button>
               </form>
             </section>
           </div>
@@ -140,7 +140,7 @@
               <h2 id="feature-title" class="section-title">常夜灯エンドポイント</h2>
               <div class="row">
                 <div class="field" style="flex:1">
-                  <span class="mini">Matterの常夜灯エンドポイントを有効にします。変更すると自動的に再起動します。</span>
+                  <span class="mini">Matterからの常夜灯操作を切り替えます。Web画面からは常に操作できます。変更すると自動的に再起動します。</span>
                 </div>
                 <form class="toggle-form" method="post" action="/action">
                   <input type="hidden" name="target" value="night_feature">

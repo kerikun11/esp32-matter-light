@@ -152,13 +152,29 @@ class WebTests(unittest.TestCase):
         self.assertEqual(state['device_name'], name)
         self.assertEqual(state['timeout'], 601)
 
-    def test_legacy_post_redirect_and_optional_night(self):
+    def test_web_night_control_with_matter_endpoint_disabled(self):
         status, headers, _ = self.request('/action', fields={'target': 'night_feature', 'state': 'off'})
         self.assertEqual(status, 303)
         self.assertEqual(headers['Location'], '/')
         state = json.loads(self.request('/state')[2])
         self.assertFalse(state['night_feature'])
         self.assertFalse(state['night'])
+        page = self.request('/')[2].decode()
+        for control in ('night-control', 'night-record'):
+            self.assertRegex(page, rf'<(?:div|button)\b[^>]*\bid=["\']?{control}["\']?(?=[\s>])[^>]*>')
+            self.assertNotRegex(page, rf'<(?:div|button)\b(?=[^>]*\bid=["\']?{control}["\']?(?=[\s>]))[^>]*\bhidden\b')
+        for value in ('on', 'off'):
+            status, _, body = self.request('/action', {'Accept': 'application/json'},
+                                           {'target': 'night', 'state': value})
+            self.assertEqual(status, 200)
+            state = json.loads(body)
+            self.assertFalse(state['error'])
+            self.assertFalse(state['night_feature'])
+            self.assertEqual(state['night'], value == 'on')
+        status, _, body = self.request('/record', {'Accept': 'application/json'},
+                                       {'target': 'night'})
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(body)['error'])
 
     def test_remove_last_fabric_preserves_wifi_without_opening_commissioning(self):
         info = json.loads(self.request('/device-info')[2])

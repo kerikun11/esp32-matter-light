@@ -50,8 +50,6 @@
     }
     get('thresholdValue').textContent = state.ambient_threshold;
     get('ambient-value').textContent = state.ambient_value;
-    get('night-control').hidden = !state.night_feature;
-    get('night-record').hidden = !state.night_feature;
     get('preview').hidden = !state.preview;
     get('reboot').hidden = !state.reboot;
     notice(state.message, state.error);
